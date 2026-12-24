@@ -11,24 +11,22 @@
  * per-title Open Graph / Twitter meta tags so WhatsApp, Telegram, Discord, X and
  * Facebook show the anime title, synopsis and artwork instead of a generic link.
  *
- * AniList blocks Cloudflare Workers' egress range, so the Worker normally gets metadata
- * from the AniList metacard endpoint in the AniLove-updates deployment. That endpoint reads
- * the public AniList anime page's Open Graph / JSON-LD card (title, synopsis, artwork).
- * If the endpoint is unreachable, the Worker tries the AniList page directly.
+ * Metadata comes directly from the animap.id AniList API (no GraphQL, no Vercel):
+ * https://animap.id/api/anilist/<id>/raw returns the stored AniList metadata for the id.
+ * If animap.id is unreachable, the Worker tries the AniList page directly.
  *
- * The page never exposes adult titles: AniList returns 404 for adult titles on the public
- * page, and the Worker maps that to the same generic "not available" page as an unknown id.
+ * Adult titles are not explicitly filtered here: the app sends adult titles to AniList
+ * instead of generating a site share link.
  */
 
+const ANIMAP_API = 'https://animap.id/api/anilist';
 const ANILIST_SITE = 'https://anilist.co';
 const PAGE_USER_AGENT = 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)';
-// Overridable with a Worker variable so the fallback host can be changed without code edits.
-const DEFAULT_MEDIA_API = 'https://updates-mu-inky.vercel.app/api/anime';
 const APK_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 3;
+const RENDER_CACHE_VERSION = 4;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -591,12 +589,8 @@ async function fetchAniListPage(id) {
   return { media, source: 'anilist-page' };
 }
 
-async function fetchFromProxy(id, env) {
-  const base = (env && env.MEDIA_API_URL) || DEFAULT_MEDIA_API;
-  const endpoint = new URL(base);
-  endpoint.searchParams.set('id', String(id));
-
-  const response = await fetch(endpoint.toString(), {
+async function fetchFromAnimap(id) {
+  const response = await fetch(`${ANIMAP_API}/${id}/raw`, {
     headers: {
       accept: 'application/json',
       'user-agent': PAGE_USER_AGENT,
@@ -604,29 +598,28 @@ async function fetchFromProxy(id, env) {
   });
 
   if (response.status === 404) return { notFound: true };
-  if (!response.ok) throw new Error(`AniList metacard API HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`AniMap API HTTP ${response.status}`);
 
-  const payload = await response.json();
-  const media = payload && payload.media;
-  if (!media) return { notFound: true };
-  if (media.isAdult) return { notFound: true };
-  return { media, source: 'anilist-metacard' };
+  const media = await response.json();
+  if (!media || Number(media.id) !== id) return { notFound: true };
+  media.shareImage = `https://img.anili.st/media/${id}`;
+  return { media, source: 'animap' };
 }
 
-async function fetchMedia(id, env) {
-  let proxyError = null;
+async function fetchMedia(id) {
+  let animapError = null;
   try {
-    return await fetchFromProxy(id, env);
+    return await fetchFromAnimap(id);
   } catch (err) {
-    proxyError = err;
+    animapError = err;
   }
 
   try {
     return await fetchAniListPage(id);
   } catch (err) {
-    const proxyMessage = proxyError && proxyError.message ? proxyError.message : 'unknown error';
+    const animapMessage = animapError && animapError.message ? animapError.message : 'unknown error';
     const pageMessage = err && err.message ? err.message : 'unknown error';
-    throw new Error(`AniList metacard API failed (${proxyMessage}); page failed (${pageMessage})`);
+    throw new Error(`AniMap API failed (${animapMessage}); page failed (${pageMessage})`);
   }
 }
 
@@ -672,9 +665,9 @@ async function handleAnimeRequest(request, rawId, ctx, env) {
 
   let result;
   try {
-    result = await fetchMedia(id, env);
+    result = await fetchMedia(id);
   } catch (err) {
-    console.error('[share] AniList lookup failed:', err && err.message ? err.message : err);
+    console.error('[share] anime metadata lookup failed:', err && err.message ? err.message : err);
     const response = htmlResponse(unavailablePage(), 503, 'no-store');
     response.headers.set('retry-after', '120');
     return response;

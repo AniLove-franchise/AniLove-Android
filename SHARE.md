@@ -11,19 +11,23 @@ The page is rendered server-side by a Cloudflare Worker (`worker.js`) so social 
 Open Graph / Twitter meta tags. The landing page has no Worker route: `docs/index.html` is
 served as a static asset.
 
-AniList serves a server-rendered page with Open Graph tags and JSON-LD to non-browser user
-agents at `https://anilist.co/anime/<id>`. The metadata includes `og:title`,
-`og:description`, `og:image` (`https://img.anili.st/media/<id>`), poster, banner and
-JSON-LD fields. AniList returns `404` for unknown and adult titles on that page, so they stay
-hidden.
+The Worker gets metadata directly from the public AniMap API:
 
-AniList blocks Cloudflare Workers' egress range, so the Worker normally calls
-`https://updates-mu-inky.vercel.app/api/anime?id=<id>` (the serverless endpoint in the
-`AniLove-updates` repo). That endpoint fetches the AniList anime page, parses its metacard,
-and returns the public metadata with caching — no GraphQL is used. If the endpoint is
-unreachable, the Worker tries the AniList page directly. The Worker can be pointed at a
-different endpoint with the `MEDIA_API_URL` variable in `wrangler.jsonc`. Responses include
-`x-anilove-source: anilist-metacard | anilist-page` to show which path was used.
+```text
+https://animap.id/api/anilist/<id>/raw
+```
+
+That returns the stored AniList metadata (title, description, cover, banner, format, status,
+episodes, year, score, genres, studios) without GraphQL and without a Vercel relay. The
+Worker sets the social card image to `https://img.anili.st/media/<id>`, so the share preview
+uses AniList's own generated card.
+
+If animap.id is unreachable, the Worker tries the AniList anime page directly. Responses
+include `x-anilove-source: animap | anilist-page` to show which path was used.
+
+Adult titles are not explicitly filtered in the share Worker. The app still sends adult
+titles to their AniList URL instead of generating a site share link, but a direct
+`/anime/<id>` URL will resolve when AniMap has that record.
 
 ## Hosting
 
