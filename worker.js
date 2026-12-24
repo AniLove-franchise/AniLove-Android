@@ -556,6 +556,33 @@ async function handleAnimeRequest(request, rawId, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/__probe') {
+      const body = JSON.stringify({ query: 'query { Media(id: 21, type: ANIME) { id title { romaji } isAdult } }' });
+      const variants = {
+        plain: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'AniLoveShare/1.0 (+https://github.com/AniLove-Franchise/AniLove-Android)' },
+        referer: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'AniLoveShare/1.0 (+https://github.com/AniLove-Franchise/AniLove-Android)', referer: 'https://anilist.co/' },
+        browser: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', referer: 'https://anilist.co/', origin: 'https://anilist.co' },
+        browserNoRef: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' },
+      };
+      const results = {};
+      for (const [name, headers] of Object.entries(variants)) {
+        try {
+          const r = await fetch('https://graphql.anilist.co', { method: 'POST', headers, body });
+          results[name] = { status: r.status, body: (await r.text()).slice(0, 240) };
+        } catch (e) {
+          results[name] = { error: String(e) };
+        }
+      }
+      try {
+        const r = await fetch('https://kitsu.io/api/edge/mappings?filter[externalSite]=anilist/anime&filter[externalId]=21&include=item');
+        results.kitsu = { status: r.status, body: (await r.text()).slice(0, 300) };
+      } catch (e) { results.kitsu = { error: String(e) }; }
+      try {
+        const r = await fetch('https://api.ani.zip/mappings?anilist_id=21');
+        results.anizip = { status: r.status, body: (await r.text()).slice(0, 300) };
+      } catch (e) { results.anizip = { error: String(e) }; }
+      return Response.json(results);
+    }
     const match = url.pathname.match(/^\/anime\/([^/]+)\/?$/);
 
     if (match) {
