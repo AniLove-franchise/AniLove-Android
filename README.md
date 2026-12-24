@@ -2,7 +2,7 @@
 
 **An AniList client with an Instagram-style inbox that runs on AniList messages.**
 
-[**⬇ Download the latest APK**](https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk) · [All releases](https://github.com/AniLove-franchise/AniLove-Android/releases) · [Privacy policy](https://anilove-franchise.github.io/AniLove-Android/privacy.html)
+[**⬇ Download the latest APK**](https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk) · [All releases](https://github.com/AniLove-franchise/AniLove-Android/releases) · [Privacy policy](https://anilove.us.ci/privacy.html)
 
 Android 7.0+ · about 13 MB · free · no ads · no analytics · no AniLove server
 
@@ -17,7 +17,7 @@ There is no source code here.
 - **Report a bug** in [Issues](https://github.com/AniLove-franchise/AniLove-Android/issues).
 - **Report a security problem privately** — see [SECURITY.md](SECURITY.md). Never post tokens,
   messages or picture links in a public issue.
-- **Read about your data** in the [privacy policy](https://anilove-franchise.github.io/AniLove-Android/privacy.html).
+- **Read about your data** in the [privacy policy](https://anilove.us.ci/privacy.html).
 
 Every release is built from the same codebase and signed with the same certificate, so a new
 version installs straight over the old one and keeps your data.
@@ -161,7 +161,7 @@ The developer operates no server, no database, no analytics and no crash reporti
 no AniList token, Google token, message, picture or file list. Your AniList account is handled by
 AniList; your pictures are handled by your own Google Drive, encrypted first. Everything else
 stays on the phone. Full details, including every category of local data and every third party,
-are in the **[privacy policy](https://anilove-franchise.github.io/AniLove-Android/privacy.html)**.
+are in the **[privacy policy](https://anilove.us.ci/privacy.html)**.
 
 ## Verifying the download
 
