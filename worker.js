@@ -11,14 +11,13 @@
  * per-title Open Graph / Twitter meta tags so WhatsApp, Telegram, Discord, X and
  * Facebook show the anime title, synopsis and artwork instead of a generic link.
  *
- * AniList's public anime page renders its own Open Graph card (title, synopsis, artwork)
- * for non-browser user agents, so that page is the primary metadata source. If the page is
- * unreachable, the Worker falls back to the small server-side AniList endpoint in the
- * AniLove-updates deployment.
+ * AniList blocks Cloudflare Workers' egress range, so the Worker normally gets metadata
+ * from the AniList metacard endpoint in the AniLove-updates deployment. That endpoint reads
+ * the public AniList anime page's Open Graph / JSON-LD card (title, synopsis, artwork).
+ * If the endpoint is unreachable, the Worker tries the AniList page directly.
  *
  * The page never exposes adult titles: AniList returns 404 for adult titles on the public
- * page, and the fallback endpoint also filters `isAdult`. Both end up as the same generic
- * "not available" page as an unknown id.
+ * page, and the Worker maps that to the same generic "not available" page as an unknown id.
  */
 
 const ANILIST_SITE = 'https://anilist.co';
@@ -29,7 +28,7 @@ const APK_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 2;
+const RENDER_CACHE_VERSION = 3;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -605,29 +604,29 @@ async function fetchFromProxy(id, env) {
   });
 
   if (response.status === 404) return { notFound: true };
-  if (!response.ok) throw new Error(`AniList proxy HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`AniList metacard API HTTP ${response.status}`);
 
   const payload = await response.json();
   const media = payload && payload.media;
   if (!media) return { notFound: true };
   if (media.isAdult) return { notFound: true };
-  return { media, source: 'proxy' };
+  return { media, source: 'anilist-metacard' };
 }
 
 async function fetchMedia(id, env) {
-  let pageError = null;
-  try {
-    return await fetchAniListPage(id);
-  } catch (err) {
-    pageError = err;
-  }
-
+  let proxyError = null;
   try {
     return await fetchFromProxy(id, env);
   } catch (err) {
-    const pageMessage = pageError && pageError.message ? pageError.message : 'unknown error';
-    const proxyMessage = err && err.message ? err.message : 'unknown error';
-    throw new Error(`AniList page failed (${pageMessage}); proxy failed (${proxyMessage})`);
+    proxyError = err;
+  }
+
+  try {
+    return await fetchAniListPage(id);
+  } catch (err) {
+    const proxyMessage = proxyError && proxyError.message ? proxyError.message : 'unknown error';
+    const pageMessage = err && err.message ? err.message : 'unknown error';
+    throw new Error(`AniList metacard API failed (${proxyMessage}); page failed (${pageMessage})`);
   }
 }
 

@@ -12,17 +12,18 @@ Open Graph / Twitter meta tags. The landing page has no Worker route: `docs/inde
 served as a static asset.
 
 AniList serves a server-rendered page with Open Graph tags and JSON-LD to non-browser user
-agents at `https://anilist.co/anime/<id>`. `worker.js` fetches that page directly and uses its
-`og:title`, `og:description`, `og:image` (`https://img.anili.st/media/<id>`), poster, banner
-and metadata. AniList returns `404` for unknown and adult titles on that page, so they stay
+agents at `https://anilist.co/anime/<id>`. The metadata includes `og:title`,
+`og:description`, `og:image` (`https://img.anili.st/media/<id>`), poster, banner and
+JSON-LD fields. AniList returns `404` for unknown and adult titles on that page, so they stay
 hidden.
 
-If the AniList page is unreachable or has no Open Graph metadata, the Worker falls back to
+AniList blocks Cloudflare Workers' egress range, so the Worker normally calls
 `https://updates-mu-inky.vercel.app/api/anime?id=<id>` (the serverless endpoint in the
-`AniLove-updates` repo), which queries AniList GraphQL, hides adult titles, and caches the
-response. The Worker can be pointed at a different fallback endpoint with the `MEDIA_API_URL`
-variable in `wrangler.jsonc`. Responses include `x-anilove-source: anilist-page | proxy` to
-show which source was used.
+`AniLove-updates` repo). That endpoint fetches the AniList anime page, parses its metacard,
+and returns the public metadata with caching — no GraphQL is used. If the endpoint is
+unreachable, the Worker tries the AniList page directly. The Worker can be pointed at a
+different endpoint with the `MEDIA_API_URL` variable in `wrangler.jsonc`. Responses include
+`x-anilove-source: anilist-metacard | anilist-page` to show which path was used.
 
 ## Hosting
 
