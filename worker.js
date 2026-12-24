@@ -28,6 +28,8 @@ const DEFAULT_MEDIA_API = 'https://updates-mu-inky.vercel.app/api/anime';
 const APK_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
+// Bump when the rendered page changes so old Cache API entries are not reused.
+const RENDER_CACHE_VERSION = 2;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -643,7 +645,9 @@ async function handleAnimeRequest(request, rawId, ctx, env) {
   }
 
   const origin = new URL(request.url).origin;
-  const cacheKey = new Request(`${origin}/anime/${id}`, { method: 'GET' });
+  const cacheKey = new Request(`${origin}/anime/${id}?render=${RENDER_CACHE_VERSION}`, {
+    method: 'GET',
+  });
   let cache = null;
   try {
     if (typeof caches !== 'undefined' && caches.default) cache = caches.default;
