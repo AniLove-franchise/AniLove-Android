@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://anilove-franchise.github.io/AniLove-Android/sitemap.xml
+Sitemap: https://anilove.us.ci/sitemap.xml

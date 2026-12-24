@@ -1,5 +1,9 @@
 /**
- * Cloudflare Pages Function for a shared anime title page.
+ * Cloudflare Worker for the AniLove share site.
+ *
+ * Static files in `docs/` are served by Workers Static Assets. This script runs first for
+ * `/anime/*` (see `assets.run_worker_first` in wrangler.jsonc) and renders the shared
+ * anime page:
  *
  * GET /anime/:id
  *
@@ -480,8 +484,7 @@ async function fetchMedia(id) {
   return { media };
 }
 
-export async function onRequest(context) {
-  const request = context.request;
+async function handleAnimeRequest(request, rawId, ctx) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', {
       status: 405,
@@ -489,7 +492,6 @@ export async function onRequest(context) {
     });
   }
 
-  const rawId = context.params && context.params.id;
   const id = Number(rawId);
   if (!/^\d{1,9}$/.test(String(rawId || '')) || !Number.isInteger(id) || id <= 0) {
     return htmlResponse(notFoundPage(), 404, 'no-store');
@@ -542,7 +544,7 @@ export async function onRequest(context) {
   if (cache) {
     const toCache = response.clone();
     const put = cache.put(cacheKey, toCache).catch(() => {});
-    if (typeof context.waitUntil === 'function') context.waitUntil(put);
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put);
   }
 
   if (request.method === 'HEAD') {
@@ -550,3 +552,28 @@ export async function onRequest(context) {
   }
   return response;
 }
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const match = url.pathname.match(/^\/anime\/([^/]+)\/?$/);
+
+    if (match) {
+      let rawId = match[1];
+      try {
+        rawId = decodeURIComponent(rawId);
+      } catch {
+        // Keep the raw segment; validation below returns the 404 page.
+      }
+      return handleAnimeRequest(request, rawId, ctx);
+    }
+
+    if (url.pathname === '/anime' || url.pathname.startsWith('/anime/')) {
+      return htmlResponse(notFoundPage(), 404, 'no-store');
+    }
+
+    // Static assets are normally served before this script runs (run_worker_first only
+    // covers /anime/*). This fallback handles missing assets and non-GET requests.
+    return env.ASSETS.fetch(request);
+  },
+};

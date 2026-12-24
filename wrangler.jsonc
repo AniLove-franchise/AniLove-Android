@@ -1,0 +1,12 @@
+{
+  "name": "anilove-android",
+  "compatibility_date": "2026-12-24",
+  "main": "./worker.js",
+  "assets": {
+    "directory": "./docs",
+    "binding": "ASSETS",
+    "run_worker_first": ["/anime/*"]
+  },
+  "preview_urls": true,
+  "previews": {}
+}
