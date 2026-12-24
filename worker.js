@@ -11,14 +11,19 @@
  * per-title Open Graph / Twitter meta tags so WhatsApp, Telegram, Discord, X and
  * Facebook show the anime title, synopsis and artwork instead of a generic link.
  *
- * AniList blocks Cloudflare Workers' egress range, so metadata is fetched through the
- * small server-side endpoint in the AniLove-updates deployment.
+ * AniList's public anime page renders its own Open Graph card (title, synopsis, artwork)
+ * for non-browser user agents, so that page is the primary metadata source. If the page is
+ * unreachable, the Worker falls back to the small server-side AniList endpoint in the
+ * AniLove-updates deployment.
  *
- * The page never exposes adult titles: if the lookup says `isAdult`, it returns the same
- * generic "not available" page as an unknown id.
+ * The page never exposes adult titles: AniList returns 404 for adult titles on the public
+ * page, and the fallback endpoint also filters `isAdult`. Both end up as the same generic
+ * "not available" page as an unknown id.
  */
 
-// Overridable with a Worker variable so the proxy host can be changed without code edits.
+const ANILIST_SITE = 'https://anilist.co';
+const PAGE_USER_AGENT = 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)';
+// Overridable with a Worker variable so the fallback host can be changed without code edits.
 const DEFAULT_MEDIA_API = 'https://updates-mu-inky.vercel.app/api/anime';
 const APK_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
@@ -34,13 +39,24 @@ function escapeHtml(value) {
 }
 
 function decodeEntities(value) {
+  const fromCode = (match, code) => {
+    const n = Number(code);
+    if (!Number.isFinite(n) || n < 0 || n > 0x10ffff) return match;
+    try {
+      return String.fromCodePoint(n);
+    } catch {
+      return match;
+    }
+  };
   return String(value || '')
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex) => fromCode(match, parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (match, dec) => fromCode(match, parseInt(dec, 10)))
     .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
     .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
+    .replace(/&apos;/gi, "'")
     .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>');
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
 }
 
 function plainText(value, maxLength) {
@@ -302,7 +318,7 @@ function renderAnimePage(media, id, origin) {
   const cover = safeImageUrl(
     media && media.coverImage && (media.coverImage.extraLarge || media.coverImage.large)
   );
-  const shareImage = banner || cover;
+  const shareImage = safeImageUrl(media && media.shareImage) || banner || cover;
   const synopsis = plainText(media && media.description, 260);
   const format = formatLabel(media && media.format);
   const status = statusLabel(media && media.status);
@@ -444,7 +460,137 @@ function htmlResponse(html, status, cacheControl) {
   });
 }
 
-async function fetchMedia(id, env) {
+function parseMetaTags(html) {
+  const tags = {};
+  const metaRe = /<meta\b[^>]*>/gi;
+  let match;
+  while ((match = metaRe.exec(html))) {
+    const attrs = {};
+    const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+    let attr;
+    while ((attr = attrRe.exec(match[0]))) {
+      const name = attr[1].toLowerCase();
+      const value = attr[2] !== undefined ? attr[2] : attr[3] !== undefined ? attr[3] : attr[4];
+      if (attrs[name] === undefined) attrs[name] = value;
+    }
+    const key = (attrs.property || attrs.name || '').toLowerCase();
+    if (key && attrs.content !== undefined && tags[key] === undefined) {
+      tags[key] = decodeEntities(attrs.content);
+    }
+  }
+  return tags;
+}
+
+function parseJsonLd(html) {
+  const scriptRe = /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  const candidates = [];
+  let match;
+  while ((match = scriptRe.exec(html))) {
+    try {
+      const data = JSON.parse(match[1]);
+      if (Array.isArray(data)) candidates.push(...data);
+      else if (data) candidates.push(data);
+    } catch {
+      // Ignore malformed JSON-LD; the Open Graph tags are enough for the card.
+    }
+  }
+  for (const item of candidates) {
+    const main = item && item.mainEntity;
+    if (Array.isArray(main) && main.length) return main[0];
+    if (main && typeof main === 'object') return main;
+    if (item && item.name) return item;
+  }
+  return null;
+}
+
+function firstAnimeImage(html, kind) {
+  const re = new RegExp(`https://s4\\.anilist\\.co/[^"'\\s<>]*/anime/${kind}/[^"'\\s<>]+`, 'i');
+  const match = html.match(re);
+  return match ? safeImageUrl(match[0].replace(/&amp;/g, '&')) : '';
+}
+
+const FORMAT_BY_LD_TYPE = {
+  TVSeries: 'TV',
+  Movie: 'MOVIE',
+  TVShort: 'TV_SHORT',
+  VideoGame: 'GAME',
+};
+
+function detectFormat(html, main) {
+  const mapped = main && FORMAT_BY_LD_TYPE[main['@type']];
+  if (mapped) return mapped;
+  const match = html.match(/[?&](?:amp;)?format=([A-Z_]+)/);
+  return match ? match[1] : '';
+}
+
+function parseAniListPage(html, id) {
+  const meta = parseMetaTags(html);
+  const main = parseJsonLd(html) || {};
+  const title = String(meta['og:title'] || main.name || '').trim();
+  if (!title) return null;
+
+  const startDate = typeof main.startDate === 'string' ? main.startDate : '';
+  const startYear = /^\d{4}/.test(startDate) ? Number(startDate.slice(0, 4)) : null;
+  const rawScore = main.aggregateRating && Number(main.aggregateRating.ratingValue);
+  const averageScore = Number.isFinite(rawScore) && rawScore > 0 ? Math.round(rawScore) : null;
+  const rawEpisodes = Number(main.numberOfEpisodes);
+  const episodes = Number.isFinite(rawEpisodes) && rawEpisodes > 0 ? rawEpisodes : null;
+  const mainImage = Array.isArray(main.image) ? main.image[0] : main.image;
+  const cover = safeImageUrl(mainImage) || firstAnimeImage(html, 'cover');
+  const banner = firstAnimeImage(html, 'banner');
+  const shareImage =
+    safeImageUrl(meta['og:image']) || safeImageUrl(`https://img.anili.st/media/${id}`);
+  const alternateNames = Array.isArray(main.alternateName)
+    ? main.alternateName.filter(Boolean).map(String)
+    : [];
+  const genres = Array.isArray(main.genre) ? main.genre.filter(Boolean).map(String) : [];
+  const studio =
+    (Array.isArray(main.productionCompany) && main.productionCompany[0] && main.productionCompany[0].name) ||
+    (Array.isArray(main.creator) && main.creator[0] && main.creator[0].name) ||
+    '';
+
+  return {
+    id,
+    title: {
+      english: title,
+      romaji: main.name ? String(main.name) : '',
+      native: alternateNames[0] || '',
+    },
+    description: String(meta['og:description'] || main.description || ''),
+    coverImage: { extraLarge: cover, large: cover },
+    bannerImage: banner,
+    shareImage,
+    format: detectFormat(html, main),
+    episodes,
+    status: '',
+    seasonYear: startYear,
+    startDate: { year: startYear },
+    averageScore,
+    genres,
+    studio,
+    isAdult: false,
+    siteUrl: safeImageUrl(meta['og:url']) || `https://anilist.co/anime/${id}`,
+  };
+}
+
+async function fetchAniListPage(id) {
+  const response = await fetch(`${ANILIST_SITE}/anime/${id}`, {
+    headers: {
+      accept: 'text/html,application/xhtml+xml',
+      'user-agent': PAGE_USER_AGENT,
+    },
+  });
+
+  if (response.status === 404) return { notFound: true };
+  if (!response.ok) throw new Error(`AniList page HTTP ${response.status}`);
+
+  const html = await response.text();
+  const media = parseAniListPage(html, id);
+  if (!media) throw new Error('AniList page has no Open Graph metadata');
+  return { media, source: 'anilist-page' };
+}
+
+async function fetchFromProxy(id, env) {
   const base = (env && env.MEDIA_API_URL) || DEFAULT_MEDIA_API;
   const endpoint = new URL(base);
   endpoint.searchParams.set('id', String(id));
@@ -452,7 +598,7 @@ async function fetchMedia(id, env) {
   const response = await fetch(endpoint.toString(), {
     headers: {
       accept: 'application/json',
-      'user-agent': 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)',
+      'user-agent': PAGE_USER_AGENT,
     },
   });
 
@@ -463,7 +609,24 @@ async function fetchMedia(id, env) {
   const media = payload && payload.media;
   if (!media) return { notFound: true };
   if (media.isAdult) return { notFound: true };
-  return { media };
+  return { media, source: 'proxy' };
+}
+
+async function fetchMedia(id, env) {
+  let pageError = null;
+  try {
+    return await fetchAniListPage(id);
+  } catch (err) {
+    pageError = err;
+  }
+
+  try {
+    return await fetchFromProxy(id, env);
+  } catch (err) {
+    const pageMessage = pageError && pageError.message ? pageError.message : 'unknown error';
+    const proxyMessage = err && err.message ? err.message : 'unknown error';
+    throw new Error(`AniList page failed (${pageMessage}); proxy failed (${proxyMessage})`);
+  }
 }
 
 async function handleAnimeRequest(request, rawId, ctx, env) {
@@ -522,6 +685,7 @@ async function handleAnimeRequest(request, rawId, ctx, env) {
   const html = renderAnimePage(result.media, id, origin);
   const response = htmlResponse(html, 200, cacheControl);
   response.headers.set('x-anilove-cache', 'MISS');
+  if (result.source) response.headers.set('x-anilove-source', result.source);
 
   if (cache) {
     const toCache = response.clone();
