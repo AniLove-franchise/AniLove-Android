@@ -11,6 +11,12 @@ The page is rendered server-side by a Cloudflare Worker (`worker.js`) so social 
 Open Graph / Twitter meta tags. The landing page has no Worker route: `docs/index.html` is
 served as a static asset.
 
+AniList blocks requests from Cloudflare Workers' egress range, so `worker.js` does not call
+AniList directly. It calls `https://updates-mu-inky.vercel.app/api/anime?id=<id>` (the
+serverless endpoint in the `AniLove-updates` repo), which queries AniList GraphQL, hides adult
+titles, and caches the response. The Worker can be pointed at a different endpoint with the
+`MEDIA_API_URL` variable in `wrangler.jsonc`.
+
 ## Hosting
 
 Cloudflare Workers Builds connects to this repository with:

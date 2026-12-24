@@ -11,37 +11,18 @@
  * per-title Open Graph / Twitter meta tags so WhatsApp, Telegram, Discord, X and
  * Facebook show the anime title, synopsis and artwork instead of a generic link.
  *
- * The page never exposes adult titles: if AniList says `isAdult`, it returns the same
+ * AniList blocks Cloudflare Workers' egress range, so metadata is fetched through the
+ * small server-side endpoint in the AniLove-updates deployment.
+ *
+ * The page never exposes adult titles: if the lookup says `isAdult`, it returns the same
  * generic "not available" page as an unknown id.
  */
 
-const ANILIST_API = 'https://graphql.anilist.co';
+// Overridable with a Worker variable so the proxy host can be changed without code edits.
+const DEFAULT_MEDIA_API = 'https://updates-mu-inky.vercel.app/api/anime';
 const APK_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
-
-const MEDIA_QUERY = `
-  query ($id: Int) {
-    Media(id: $id, type: ANIME) {
-      id
-      title { romaji english native userPreferred }
-      description(asHtml: false)
-      coverImage { extraLarge large color }
-      bannerImage
-      format
-      episodes
-      duration
-      status
-      season
-      seasonYear
-      startDate { year }
-      averageScore
-      genres
-      isAdult
-      siteUrl
-    }
-  }
-`;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -302,7 +283,7 @@ function unavailablePage() {
     body: `<section class="card empty">
       <div class="mark">A</div>
       <h1>Couldn’t load this title</h1>
-      <p>AniList didn’t answer in time. Try again in a moment, or open the app to find it there.</p>
+      <p>Couldn’t load this title right now. Try again in a moment, or open the app to find it there.</p>
       <div class="cta">
         <a class="btn btn-primary" href="${APK_URL}" rel="noopener">Download AniLove APK</a>
         <a class="btn btn-ghost" href="/">Learn more</a>
@@ -463,28 +444,29 @@ function htmlResponse(html, status, cacheControl) {
   });
 }
 
-async function fetchMedia(id) {
-  const response = await fetch(ANILIST_API, {
-    method: 'POST',
+async function fetchMedia(id, env) {
+  const base = (env && env.MEDIA_API_URL) || DEFAULT_MEDIA_API;
+  const endpoint = new URL(base);
+  endpoint.searchParams.set('id', String(id));
+
+  const response = await fetch(endpoint.toString(), {
     headers: {
-      'content-type': 'application/json',
       accept: 'application/json',
       'user-agent': 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)',
     },
-    body: JSON.stringify({ query: MEDIA_QUERY, variables: { id } }),
   });
 
   if (response.status === 404) return { notFound: true };
-  if (!response.ok) throw new Error(`AniList HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`AniList proxy HTTP ${response.status}`);
 
   const payload = await response.json();
-  const media = payload && payload.data && payload.data.Media;
+  const media = payload && payload.media;
   if (!media) return { notFound: true };
   if (media.isAdult) return { notFound: true };
   return { media };
 }
 
-async function handleAnimeRequest(request, rawId, ctx) {
+async function handleAnimeRequest(request, rawId, ctx, env) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', {
       status: 405,
@@ -524,7 +506,7 @@ async function handleAnimeRequest(request, rawId, ctx) {
 
   let result;
   try {
-    result = await fetchMedia(id);
+    result = await fetchMedia(id, env);
   } catch (err) {
     console.error('[share] AniList lookup failed:', err && err.message ? err.message : err);
     const response = htmlResponse(unavailablePage(), 503, 'no-store');
@@ -565,7 +547,7 @@ export default {
       } catch {
         // Keep the raw segment; validation below returns the 404 page.
       }
-      return handleAnimeRequest(request, rawId, ctx);
+      return handleAnimeRequest(request, rawId, ctx, env);
     }
 
     if (url.pathname === '/anime' || url.pathname.startsWith('/anime/')) {
