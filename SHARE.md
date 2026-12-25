@@ -54,8 +54,10 @@ headers.
 
 The **Download APK** buttons use the same-origin Worker route `/download/AniLove.apk`. The
 Worker streams the newest GitHub release asset with
-`Content-Disposition: attachment; filename="AniLove.apk"` and the Android package MIME type,
-so tapping download stays on the AniLove site instead of opening GitHub in a new page.
+`Content-Disposition: attachment; filename="AniLove.apk"` and a generic binary MIME type
+(`application/binary`, matching Dropbox's `?dl=1` links), so tapping download stays on
+the AniLove site instead of opening GitHub in a new page. The `.apk` filename still lets
+Android install the file normally, while avoiding the browser's package-archive warning.
 
 Production uses the custom domain `https://anilove.us.ci/` attached to the Worker. GitHub
 Pages still mirrors the static `docs/` files at

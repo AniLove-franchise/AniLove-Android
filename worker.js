@@ -26,7 +26,10 @@ const APK_RELEASE_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
 const APK_DOWNLOAD_PATH = '/download/AniLove.apk';
 const APK_FILENAME = 'AniLove.apk';
-const APK_CONTENT_TYPE = 'application/vnd.android.package-archive';
+// Serve as a generic binary like Dropbox's dl=1 links. Chrome/Brave's APK
+// download warning is triggered by the Android package MIME type; keeping the
+// .apk filename in Content-Disposition lets Android install it normally.
+const APK_CONTENT_TYPE = 'application/binary';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
 const RENDER_CACHE_VERSION = 5;
