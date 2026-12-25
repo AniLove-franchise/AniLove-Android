@@ -52,14 +52,18 @@ Every other path is served directly as a static file from `docs/`. `docs/_header
 do not apply to Worker-generated `/anime/*` and `/download/*` responses, which set their own
 headers.
 
-The **Download APK** buttons link to the Dropbox shared link on `www.dropbox.com` with `dl=1`
-(`https://www.dropbox.com/scl/fi/.../AniLove.apk?rlkey=...&st=...&dl=1`). Do not use the
-`dl.dropboxusercontent.com` form: that direct host serves the APK MIME type and triggers
-Chrome's “File might be harmful” warning. The `www.dropbox.com` link redirects to Dropbox's
-binary download endpoint (`application/binary` + `Content-Disposition: attachment;
-filename="AniLove.apk"`), which Chrome downloads without the warning. The legacy same-origin
-route `/download/AniLove.apk` redirects (`302`) to the same `www.dropbox.com` URL so old shared
-links keep working.
+The **Download APK** buttons use the same-origin Worker route `/download/AniLove.apk`. The
+Worker fetches the APK from the Dropbox mirror (`www.dropbox.com` shared link with `dl=1`,
+falling back to the latest GitHub release asset) and streams it with
+`Content-Type: application/binary`, `Content-Disposition: attachment; filename="AniLove.apk"`,
+and `nosniff`. This matters on Android Chrome:
+
+- Linking directly to `www.dropbox.com/...&dl=1` downloads without the “File might be harmful”
+  warning, but the Dropbox Android app intercepts the link and opens instead of the browser.
+- Linking directly to `dl.dropboxusercontent.com/...&dl=1` stays in the browser but serves
+  `application/vnd.android.package-archive`, which triggers Chrome's warning.
+- Proxying same-origin with `application/binary` avoids both: Chrome never sees a Dropbox URL
+  and downloads the APK cleanly without the Dropbox app opening.
 
 The Dropbox copy is uploaded by `AniLove-updates/publish-dropbox.mjs` on each public release
 (the scoped Dropbox app only sees its own app folder; credentials live in the git-ignored
@@ -93,8 +97,9 @@ Links at install time from `https://<host>/.well-known/assetlinks.json`.
   filtered by the Worker; the app still sends adult titles to their AniList URL instead of
   generating a share-site link.
 - The page has an **Open in AniLove** button (`anilove://anime/<id>` with an Android intent
-  fallback) and a **Download APK** button that points at the Dropbox `dl=1` direct link. The
-  GitHub release asset stays attached for the in-app updater and release history.
+  fallback) and a **Download APK** button that points at `/download/AniLove.apk` (same-origin
+  Worker proxy with a generic binary content type). The GitHub release asset stays attached for
+  the in-app updater and release history.
 - Signed-in app users get an in-app share sheet (copy link, external share, DM); signed-out
   users go straight to the system share sheet. DM shares send only
   `https://anilist.co/anime/<id>` so AniList renders its own anime card.

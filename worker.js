@@ -22,17 +22,23 @@
 const ANIMAP_API = 'https://animap.id/api/anilist';
 const ANILIST_SITE = 'https://anilist.co';
 const PAGE_USER_AGENT = 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)';
-// Browser downloads go through the www.dropbox.com shared link with dl=1 (not the
-// dl.dropboxusercontent.com direct host: that returns the APK MIME type and triggers
-// Chrome's "File might be harmful" warning). www.dropbox.com redirects to the binary
-// download endpoint, which Chrome downloads without the warning. The file is uploaded by
-// AniLove-updates/publish-dropbox.mjs to the same path on every release so the link stays stable.
-const APK_DOWNLOAD_URL =
+// Browser APK downloads are proxied same-origin at /download/AniLove.apk so the browser
+// never navigates to www.dropbox.com (which would open the Dropbox Android app). The Worker
+// fetches the APK from the Dropbox mirror (with dl=1; the file is uploaded there by
+// AniLove-updates/publish-dropbox.mjs on every release) and falls back to the GitHub release.
+// Stream it as a generic binary with an attachment filename, matching Dropbox's /cd/0/get
+// endpoint: serving application/vnd.android.package-archive triggers Chrome's "File might be
+// harmful" warning on Android, while application/binary downloads cleanly.
+const APK_SOURCE_URL =
   'https://www.dropbox.com/scl/fi/m8itjqlxjsupv8xrec8nt/AniLove.apk?rlkey=zxbwxkk89w5xnxjybx8oasg02&st=bsnobmmq&dl=1';
+const APK_FALLBACK_URL =
+  'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
 const APK_DOWNLOAD_PATH = '/download/AniLove.apk';
+const APK_FILENAME = 'AniLove.apk';
+const APK_CONTENT_TYPE = 'application/binary';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 7;
+const RENDER_CACHE_VERSION = 8;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -286,7 +292,27 @@ function notFoundPage() {
       <h1>This title isn’t available</h1>
       <p>The AniLove share link may be invalid, or this title can’t be shared here. Open AniLove to explore anime on AniList.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="${escapeHtml(APK_DOWNLOAD_URL)}">Download AniLove APK</a>
+        <a class="btn btn-primary" href="${APK_DOWNLOAD_PATH}">Download AniLove APK</a>
+        <a class="btn btn-ghost" href="/">Learn more</a>
+      </div>
+    </section>`,
+  });
+}
+
+function downloadUnavailablePage() {
+  return shell({
+    title: 'Download temporarily unavailable — AniLove',
+    noindex: true,
+    status: 503,
+    cacheControl: 'no-store',
+    headExtra:
+      '<meta property="og:site_name" content="AniLove" />\n<meta property="og:title" content="Download temporarily unavailable — AniLove" />',
+    body: `<section class="card empty">
+      <div class="mark">A</div>
+      <h1>Couldn’t start the download</h1>
+      <p>The AniLove APK couldn’t be fetched right now. Please try again in a moment.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="${APK_DOWNLOAD_PATH}">Try again</a>
         <a class="btn btn-ghost" href="/">Learn more</a>
       </div>
     </section>`,
@@ -306,7 +332,7 @@ function unavailablePage() {
       <h1>Couldn’t load this title</h1>
       <p>Couldn’t load this title right now. Try again in a moment, or open the app to find it there.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="${escapeHtml(APK_DOWNLOAD_URL)}">Download AniLove APK</a>
+        <a class="btn btn-primary" href="${APK_DOWNLOAD_PATH}">Download AniLove APK</a>
         <a class="btn btn-ghost" href="/">Learn more</a>
       </div>
     </section>`,
@@ -390,7 +416,7 @@ ${shareImage ? `<meta name="twitter:image" content="${escapeHtml(shareImage)}" /
       ${synopsis ? `<p class="synopsis">${escapeHtml(synopsis)}</p>` : ''}
       <div class="cta">
         <a class="btn btn-primary" id="open-app" href="anilove://anime/${id}">Open in AniLove</a>
-        <a class="btn btn-ghost" href="${escapeHtml(APK_DOWNLOAD_URL)}">Download APK</a>
+        <a class="btn btn-ghost" href="${APK_DOWNLOAD_PATH}">Download APK</a>
       </div>
       <p class="helper"><strong>AniLove</strong> is a free AniList client for Android. If the app is installed, this link opens it automatically.</p>
       <div class="foot">
@@ -629,22 +655,69 @@ async function fetchMedia(id) {
   }
 }
 
-function handleApkDownload(request) {
+async function handleApkDownload(request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', {
       status: 405,
       headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' },
     });
   }
-  // Legacy same-origin download links keep working by redirecting to the Dropbox
-  // direct-download URL used by all browser download buttons.
-  const headers = {
-    location: APK_DOWNLOAD_URL,
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer',
+
+  const upstreamHeaders = {
+    accept: '*/*',
+    'user-agent': PAGE_USER_AGENT,
   };
-  return new Response(request.method === 'HEAD' ? null : '', { status: 302, headers });
+  const range = request.headers.get('range');
+  if (range) upstreamHeaders.range = range;
+
+  async function fetchApk(url) {
+    const res = await fetch(url, {
+      method: request.method,
+      headers: upstreamHeaders,
+      redirect: 'follow',
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res;
+  }
+
+  let upstream;
+  try {
+    upstream = await fetchApk(APK_SOURCE_URL);
+  } catch (dropboxError) {
+    console.error(
+      '[share] Dropbox APK fetch failed, trying GitHub release:',
+      dropboxError && dropboxError.message ? dropboxError.message : dropboxError
+    );
+    try {
+      upstream = await fetchApk(APK_FALLBACK_URL);
+    } catch (githubError) {
+      console.error(
+        '[share] APK download failed:',
+        githubError && githubError.message ? githubError.message : githubError
+      );
+      return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+    }
+  }
+
+  const headers = new Headers();
+  headers.set('content-type', APK_CONTENT_TYPE);
+  headers.set('content-disposition', `attachment; filename="${APK_FILENAME}"`);
+  headers.set('cache-control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=60');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'no-referrer');
+  headers.set('accept-ranges', upstream.headers.get('accept-ranges') || 'bytes');
+  const contentLength = upstream.headers.get('content-length');
+  if (contentLength) headers.set('content-length', contentLength);
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) headers.set('content-range', contentRange);
+
+  if (request.method === 'HEAD') {
+    return new Response(null, { status: upstream.status, headers });
+  }
+  if (!upstream.body) {
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
 }
 
 async function handleAnimeRequest(request, rawId, ctx, env) {
