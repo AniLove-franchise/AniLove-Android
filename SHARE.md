@@ -52,10 +52,17 @@ Every other path is served directly as a static file from `docs/`. `docs/_header
 do not apply to Worker-generated `/anime/*` and `/download/*` responses, which set their own
 headers.
 
-The **Download APK** buttons use the same-origin Worker route `/download/AniLove.apk`. The
-Worker streams the newest GitHub release asset with
-`Content-Disposition: attachment; filename="AniLove.apk"` and the Android package MIME type,
-so tapping download stays on the AniLove site instead of opening GitHub in a new page.
+The **Download APK** buttons link directly to the Dropbox mirror of `AniLove.apk` with
+`dl=1` (`https://dl.dropboxusercontent.com/scl/fi/.../AniLove.apk?rlkey=...&dl=1`).
+Dropbox serves the file with `Content-Disposition: attachment; filename="AniLove.apk"` and the
+Android package MIME type, and Chrome/Brave avoid their “File might be harmful” warning for
+this host. The legacy same-origin route `/download/AniLove.apk` redirects (`302`) to the same
+Dropbox URL so old shared links keep working.
+
+The Dropbox copy is uploaded by `AniLove-updates/publish-dropbox.mjs` on each public release
+(the scoped Dropbox app only sees its own app folder; credentials live in the git-ignored
+`AniLove-updates/.keys/dropbox.env`). The GitHub release asset and signed update feed are
+unchanged and remain the source for the in-app updater.
 
 Production uses the custom domain `https://anilove.us.ci/` attached to the Worker. GitHub
 Pages still mirrors the static `docs/` files at
@@ -84,9 +91,8 @@ Links at install time from `https://<host>/.well-known/assetlinks.json`.
   filtered by the Worker; the app still sends adult titles to their AniList URL instead of
   generating a share-site link.
 - The page has an **Open in AniLove** button (`anilove://anime/<id>` with an Android intent
-  fallback) and a **Download APK** button that points at `/download/AniLove.apk`. The Worker
-  proxies the latest GitHub release APK with an attachment header so the browser downloads it
-  without navigating to GitHub.
+  fallback) and a **Download APK** button that points at the Dropbox `dl=1` direct link. The
+  GitHub release asset stays attached for the in-app updater and release history.
 - Signed-in app users get an in-app share sheet (copy link, external share, DM); signed-out
   users go straight to the system share sheet. DM shares send only
   `https://anilist.co/anime/<id>` so AniList renders its own anime card.

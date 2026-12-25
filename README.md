@@ -2,7 +2,7 @@
 
 **An AniList client with an Instagram-style inbox that runs on AniList messages.**
 
-[**⬇ Download the latest APK**](https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk) · [All releases](https://github.com/AniLove-franchise/AniLove-Android/releases) · [Privacy policy](https://anilove.us.ci/privacy.html)
+[**⬇ Download the latest APK**](https://dl.dropboxusercontent.com/scl/fi/m8itjqlxjsupv8xrec8nt/AniLove.apk?rlkey=zxbwxkk89w5xnxjybx8oasg02&dl=1) · [All releases](https://github.com/AniLove-franchise/AniLove-Android/releases) · [Privacy policy](https://anilove.us.ci/privacy.html)
 
 Android 7.0+ · about 13 MB · free · no ads · no analytics · no AniLove server
 
@@ -63,7 +63,7 @@ further down.
 
 ## Installing
 
-1. **Download `AniLove.apk`** from the [latest release](https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk).
+1. **Download `AniLove.apk`** [directly](https://dl.dropboxusercontent.com/scl/fi/m8itjqlxjsupv8xrec8nt/AniLove.apk?rlkey=zxbwxkk89w5xnxjybx8oasg02&dl=1) from the site's Dropbox mirror (the same APK is attached to every GitHub release).
 2. **Open the file.** Android will ask permission to install from your browser or file manager.
    Approve it once, then tap **Install**. If Play Protect shows a warning about an unknown
    developer, that is expected for sideloaded apps — see [verifying the download](#verifying-the-download).
