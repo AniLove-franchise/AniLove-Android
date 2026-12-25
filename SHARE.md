@@ -52,12 +52,14 @@ Every other path is served directly as a static file from `docs/`. `docs/_header
 do not apply to Worker-generated `/anime/*` and `/download/*` responses, which set their own
 headers.
 
-The **Download APK** buttons link directly to the Dropbox mirror of `AniLove.apk` with
-`dl=1` (`https://dl.dropboxusercontent.com/scl/fi/.../AniLove.apk?rlkey=...&dl=1`).
-Dropbox serves the file with `Content-Disposition: attachment; filename="AniLove.apk"` and the
-Android package MIME type, and Chrome/Brave avoid their “File might be harmful” warning for
-this host. The legacy same-origin route `/download/AniLove.apk` redirects (`302`) to the same
-Dropbox URL so old shared links keep working.
+The **Download APK** buttons link to the Dropbox shared link on `www.dropbox.com` with `dl=1`
+(`https://www.dropbox.com/scl/fi/.../AniLove.apk?rlkey=...&st=...&dl=1`). Do not use the
+`dl.dropboxusercontent.com` form: that direct host serves the APK MIME type and triggers
+Chrome's “File might be harmful” warning. The `www.dropbox.com` link redirects to Dropbox's
+binary download endpoint (`application/binary` + `Content-Disposition: attachment;
+filename="AniLove.apk"`), which Chrome downloads without the warning. The legacy same-origin
+route `/download/AniLove.apk` redirects (`302`) to the same `www.dropbox.com` URL so old shared
+links keep working.
 
 The Dropbox copy is uploaded by `AniLove-updates/publish-dropbox.mjs` on each public release
 (the scoped Dropbox app only sees its own app folder; credentials live in the git-ignored

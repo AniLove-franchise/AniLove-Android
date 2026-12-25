@@ -22,15 +22,17 @@
 const ANIMAP_API = 'https://animap.id/api/anilist';
 const ANILIST_SITE = 'https://anilist.co';
 const PAGE_USER_AGENT = 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)';
-// Browser downloads are served directly by Dropbox (dl=1) to avoid the Chrome/Brave
-// "File might be harmful" warning. The file is uploaded by AniLove-updates/publish-dropbox.mjs
-// to the same path on every release, so this direct link stays stable.
+// Browser downloads go through the www.dropbox.com shared link with dl=1 (not the
+// dl.dropboxusercontent.com direct host: that returns the APK MIME type and triggers
+// Chrome's "File might be harmful" warning). www.dropbox.com redirects to the binary
+// download endpoint, which Chrome downloads without the warning. The file is uploaded by
+// AniLove-updates/publish-dropbox.mjs to the same path on every release so the link stays stable.
 const APK_DOWNLOAD_URL =
-  'https://dl.dropboxusercontent.com/scl/fi/m8itjqlxjsupv8xrec8nt/AniLove.apk?rlkey=zxbwxkk89w5xnxjybx8oasg02&dl=1';
+  'https://www.dropbox.com/scl/fi/m8itjqlxjsupv8xrec8nt/AniLove.apk?rlkey=zxbwxkk89w5xnxjybx8oasg02&st=bsnobmmq&dl=1';
 const APK_DOWNLOAD_PATH = '/download/AniLove.apk';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 6;
+const RENDER_CACHE_VERSION = 7;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
