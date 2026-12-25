@@ -15,8 +15,8 @@
  * https://animap.id/api/anilist/<id>/raw returns the stored AniList metadata for the id.
  * If animap.id is unreachable, the Worker tries the AniList page directly.
  *
- * Adult titles are not explicitly filtered here: the app sends adult titles to AniList
- * instead of generating a site share link.
+ * Adult / 18+ titles are blocked and return the 404 noindex page, even if a direct
+ * `/anime/<id>` link is opened.
  */
 
 const ANIMAP_API = 'https://animap.id/api/anilist';
@@ -38,7 +38,21 @@ const APK_FILENAME = 'AniLove.apk';
 const APK_CONTENT_TYPE = 'application/binary';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 8;
+const RENDER_CACHE_VERSION = 9;
+const BLOCKED_GENRES = new Set(['hentai', 'ecchi']);
+const BLOCKED_TAGS = new Set([
+  'hentai',
+  'ecchi',
+  'nudity',
+  'sexual content',
+  'explicit sex',
+  'pornography',
+  'porn',
+]);
+// Explicit 18+ / adult wording in metadata (titles, synonyms, description, genres, tags).
+const ADULT_TEXT_RE =
+  /\b18\s*\+|\br[-\s]?18\b|\bnsfw\b|\badult\s+(?:only|content|anime|series|ova|video|movie)\b/i;
+const ACCENT_PALETTE = ['#f472b6', '#38bdf8', '#a78bfa', '#fbbf24', '#34d399'];
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -117,6 +131,75 @@ function statusLabel(value) {
   return labels[value] || formatLabel(value);
 }
 
+function seasonLabel(value) {
+  if (!value) return '';
+  const labels = {
+    WINTER: 'Winter',
+    SPRING: 'Spring',
+    SUMMER: 'Summer',
+    FALL: 'Fall',
+  };
+  return labels[value] || formatLabel(value);
+}
+
+function pickAccent(media, id) {
+  const raw = String((media && media.coverImage && media.coverImage.color) || '').trim();
+  const match = /^#?([0-9a-f]{6})$/i.exec(raw);
+  if (match) {
+    const n = parseInt(match[1], 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    if (s >= 0.45 && l >= 0.35 && l <= 0.78) return match[0].startsWith('#') ? match[0] : `#${match[1]}`;
+  }
+  const index = Math.abs(Number(id) || 0) % ACCENT_PALETTE.length;
+  return ACCENT_PALETTE[index];
+}
+
+function isBlockedAdultMedia(media) {
+  if (!media) return false;
+  if (media.isAdult === true || media.isAdult === 'true' || media.isAdult === 1) return true;
+
+  const title = media.title || {};
+  const titleText = [
+    title.english,
+    title.romaji,
+    title.native,
+    title.userPreferred,
+    ...(Array.isArray(media.synonyms) ? media.synonyms : []),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const description = plainText(media.description || '', 2000);
+  const genres = Array.isArray(media.genres)
+    ? media.genres.map(genre => String(genre || '').trim().toLowerCase()).filter(Boolean)
+    : [];
+  const tags = Array.isArray(media.tags)
+    ? media.tags
+        .map(tag => String(tag && typeof tag === 'object' ? tag.name || '' : tag || '').trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+
+  // Genres / tags: block hentai and ecchi (plus explicit adult tags such as nudity).
+  if (genres.some(genre => BLOCKED_GENRES.has(genre))) return true;
+  if (tags.some(tag => BLOCKED_TAGS.has(tag))) return true;
+
+  // Explicit 18+ / adult wording in any metadata text.
+  const combined = [titleText, description, ...genres, ...tags].join(' ');
+  if (ADULT_TEXT_RE.test(combined)) return true;
+
+  // Adult genre/tag markers, ignoring AniList's harmless "Primarily Adult Cast" tag.
+  if (genres.some(genre => /\badult\b/.test(genre))) return true;
+  if (tags.some(tag => tag !== 'primarily adult cast' && /\badult\b/.test(tag))) return true;
+
+  return false;
+}
+
 function safeImageUrl(value) {
   try {
     const url = new URL(String(value || ''));
@@ -153,8 +236,8 @@ function pageStyles() {
     body {
       min-height: 100vh;
       background:
-        radial-gradient(900px 520px at 12% -12%, rgba(236, 72, 153, 0.18), transparent 55%),
-        radial-gradient(780px 520px at 96% 2%, rgba(56, 189, 248, 0.11), transparent 52%),
+        radial-gradient(900px 520px at 12% -12%, rgba(236, 72, 153, 0.16), transparent 55%),
+        radial-gradient(780px 520px at 96% 2%, rgba(56, 189, 248, 0.10), transparent 52%),
         var(--bg);
       color: var(--text);
       font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -163,60 +246,166 @@ function pageStyles() {
     }
     a { color: var(--pink); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .wrap { width: min(760px, 100%); margin: 0 auto; padding: 0 18px; }
-    header { padding: 20px 0 6px; }
+    .wrap { width: min(1120px, 100%); margin: 0 auto; padding: 0 18px; }
+    header { padding: 20px 0 10px; }
     header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
     .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 800; letter-spacing: -0.02em; font-size: 18px; }
     .brand:hover { text-decoration: none; }
     .dot { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(135deg, var(--pink), #a855f7); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; color: #14060d; font-weight: 900; }
     .top-link { color: var(--muted); font-size: 13px; font-weight: 600; }
-    main { padding: 10px 0 34px; }
-    .card {
-      background: linear-gradient(180deg, var(--panel-2), var(--panel));
-      border: 1px solid var(--line);
-      border-radius: 24px;
+    main { padding: 8px 0 34px; }
+
+    .anime-hero {
+      position: relative;
+      isolation: isolate;
       overflow: hidden;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+      min-height: 600px;
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: #0b0f17;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
     }
-    .banner { position: relative; height: 190px; background: #0a0c12; overflow: hidden; }
-    .banner img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; filter: saturate(1.05); }
-    .banner::after {
+    .hero-bg {
+      position: absolute;
+      inset: -60px;
+      z-index: -2;
+      background-size: cover;
+      background-position: center;
+      filter: blur(38px) saturate(1.25) brightness(0.6);
+      transform: scale(1.08);
+    }
+    .anime-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background:
+        linear-gradient(90deg, rgba(7, 10, 16, 0.94) 0%, rgba(7, 10, 16, 0.82) 36%, rgba(7, 10, 16, 0.42) 64%, rgba(7, 10, 16, 0.12) 100%),
+        linear-gradient(180deg, rgba(7, 10, 16, 0.25) 0%, rgba(7, 10, 16, 0.08) 42%, rgba(7, 10, 16, 0.62) 100%);
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 1;
+      min-height: 600px;
+      padding: 44px 47% 44px 48px;
+      display: flex;
+      align-items: center;
+    }
+    .hero-info { width: 100%; max-width: 620px; min-width: 0; }
+    .meta-line {
+      margin: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      color: rgba(236, 240, 248, 0.78);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .meta-line .sep { opacity: 0.5; }
+    .anime-hero h1 {
+      margin: 14px 0 0;
+      color: #fff;
+      font-size: clamp(34px, 4.7vw, 58px);
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+    }
+    .alt-title {
+      margin: 10px 0 0;
+      max-width: 560px;
+      color: rgba(232, 236, 244, 0.58);
+      font-size: 13.5px;
+      line-height: 1.4;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .studio {
+      margin: 16px 0 0;
+      color: var(--accent, var(--pink));
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .score-row {
+      margin: 26px 0 0;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      color: #fff;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    .score-row .star { color: var(--accent, var(--pink)); font-size: clamp(30px, 3.7vw, 42px); line-height: 1; }
+    .score-row .score-num { font-size: clamp(34px, 4.2vw, 50px); }
+    .genres { margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+    .genre-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: #f2f5fb;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .synopsis {
+      margin: 18px 0 0;
+      color: rgba(222, 229, 242, 0.78);
+      font-size: 14px;
+      line-height: 1.65;
+      max-width: 560px;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .hero-art {
+      position: absolute;
+      z-index: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 44%;
+      pointer-events: none;
+      filter: drop-shadow(-18px 0 30px rgba(0, 0, 0, 0.35));
+    }
+    .hero-art-inner {
+      position: absolute;
+      inset: 0;
+      clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%);
+      overflow: hidden;
+      background: #141824;
+    }
+    .hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; display: block; }
+    .hero-art-inner::after {
       content: "";
       position: absolute;
       inset: 0;
       background:
-        linear-gradient(180deg, rgba(7, 8, 13, 0.15) 0%, rgba(7, 8, 13, 0.25) 45%, rgba(15, 18, 25, 0.97) 100%),
-        linear-gradient(90deg, rgba(7, 8, 13, 0.55), transparent 55%);
+        linear-gradient(90deg, rgba(7, 10, 16, 0.30) 0%, rgba(7, 10, 16, 0) 32%),
+        linear-gradient(180deg, rgba(7, 10, 16, 0.10), rgba(7, 10, 16, 0.22));
     }
-    .body { position: relative; padding: 0 20px 22px; margin-top: -72px; z-index: 1; }
-    .hero { display: flex; gap: 16px; align-items: flex-end; }
-    .poster {
-      width: 112px;
-      aspect-ratio: 3 / 4;
-      border-radius: 16px;
-      overflow: hidden;
-      flex: 0 0 auto;
-      background: #161b26;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--muted);
-      font-weight: 800;
-      font-size: 30px;
-    }
-    .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .hero-copy { min-width: 0; padding-bottom: 2px; }
-    h1 { margin: 0; font-size: clamp(23px, 5.6vw, 36px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 800; overflow-wrap: anywhere; }
-    .alt-title { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
-    .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: #cdd5e4; }
-    .chip.score { color: var(--amber); border-color: rgba(251, 191, 36, 0.28); background: rgba(251, 191, 36, 0.09); }
-    .chip.airing { color: var(--green); border-color: rgba(52, 211, 153, 0.28); background: rgba(52, 211, 153, 0.09); }
-    .chip.genre { color: var(--sky); border-color: rgba(125, 211, 252, 0.22); background: rgba(125, 211, 252, 0.07); font-weight: 600; }
-    .synopsis { margin: 16px 0 0; color: #b8c1d4; font-size: 14.5px; line-height: 1.65; }
+    .anime-hero.no-art .hero-inner { padding-right: 48px; }
+    .anime-hero.no-art .hero-info { max-width: 760px; }
+
     .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    .hero-cta { margin-top: 22px; }
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 11px 18px; border-radius: 14px; font-weight: 800; font-size: 14.5px; border: 1px solid transparent; transition: transform 0.12s ease, background 0.12s ease; }
     .btn:hover { text-decoration: none; transform: translateY(-1px); }
     .btn-primary { background: var(--pink-strong); color: #1a0710; flex: 1 1 190px; }
@@ -227,23 +416,43 @@ function pageStyles() {
     .helper strong { color: var(--muted); font-weight: 600; }
     .foot { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; color: #6f7a90; display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; }
     .foot a { color: var(--muted); }
+
+    .card {
+      background: linear-gradient(180deg, var(--panel-2), var(--panel));
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+    }
+    .card.empty { max-width: 760px; margin: 0 auto; }
     .empty { padding: 46px 22px 40px; text-align: center; }
     .empty .mark { width: 58px; height: 58px; margin: 0 auto 16px; border-radius: 18px; background: linear-gradient(135deg, var(--pink), #a855f7); display: flex; align-items: center; justify-content: center; color: #14060d; font-size: 28px; font-weight: 900; }
-    .empty h1 { font-size: 24px; }
+    .empty h1 { font-size: 24px; margin: 0; }
     .empty p { margin: 10px auto 0; max-width: 440px; color: var(--muted); font-size: 14px; }
     .empty .cta { justify-content: center; }
     footer { padding: 0 0 32px; color: #6f7a90; font-size: 12px; text-align: center; }
-    @media (max-width: 520px) {
-      .wrap { padding: 0 12px; }
-      header { padding-top: 14px; }
-      .banner { height: 168px; }
-      .body { padding: 0 16px 18px; margin-top: -64px; }
-      .hero { align-items: flex-end; gap: 13px; }
-      .poster { width: 94px; border-radius: 14px; }
+
+    @media (max-width: 760px) {
+      .anime-hero { min-height: 0; border-radius: 22px; }
+      .hero-art { position: relative; width: 100%; height: 290px; filter: none; }
+      .hero-art-inner { clip-path: polygon(0 0, 100% 0, 100% 86%, 0 100%); }
+      .hero-art-inner::after { background: linear-gradient(180deg, rgba(7, 10, 16, 0.04), rgba(7, 10, 16, 0.40)); }
+      .hero-inner { min-height: 0; padding: 22px 20px 24px; display: block; }
+      .anime-hero.no-art .hero-inner { padding-right: 20px; }
+      .anime-hero h1 { font-size: clamp(30px, 8.2vw, 42px); }
+      .meta-line { font-size: 13px; }
+      .studio { font-size: 13px; margin-top: 13px; }
+      .score-row { margin-top: 20px; }
+      .alt-title { max-width: 100%; }
+      .synopsis { -webkit-line-clamp: 4; }
       .cta { gap: 8px; }
       .btn { min-height: 44px; padding: 10px 14px; font-size: 14px; }
       .btn-primary { flex-basis: 100%; }
       .btn-ghost { flex: 1 1 140px; }
+    }
+    @media (max-width: 520px) {
+      .wrap { padding: 0 12px; }
+      header { padding-top: 14px; }
     }
   `;
 }
@@ -350,13 +559,32 @@ function renderAnimePage(media, id, origin) {
     media && media.coverImage && (media.coverImage.extraLarge || media.coverImage.large)
   );
   const shareImage = safeImageUrl(media && media.shareImage) || banner || cover;
-  const synopsis = plainText(media && media.description, 260);
+  const synopsis = plainText(media && media.description, 360);
   const format = formatLabel(media && media.format);
   const status = statusLabel(media && media.status);
   const year = media && (media.seasonYear || (media.startDate && media.startDate.year));
+  const season = seasonLabel(media && media.season);
+  const seasonYear = [season, year ? String(year) : ''].filter(Boolean).join(' ');
   const score = media && media.averageScore ? `${media.averageScore}%` : '';
-  const episodes = media && media.episodes ? `${media.episodes} eps` : '';
-  const genres = Array.isArray(media && media.genres) ? media.genres.slice(0, 4) : [];
+  const episodes =
+    media && media.episodes
+      ? `${media.episodes} Episode${Number(media.episodes) === 1 ? '' : 's'}`
+      : '';
+  const genres = Array.isArray(media && media.genres) ? media.genres.filter(Boolean).slice(0, 6) : [];
+  const studioNodes =
+    media && media.studios && Array.isArray(media.studios.nodes) ? media.studios.nodes : [];
+  const studioNode =
+    studioNodes.find(node => node && node.isAnimationStudio && node.name) ||
+    studioNodes.find(node => node && node.name);
+  const studio = (studioNode && studioNode.name) || (media && media.studio) || '';
+  const accent = pickAccent(media, id);
+
+  const metaParts = [
+    seasonYear,
+    format,
+    episodes || (media && media.status === 'RELEASING' ? status : ''),
+  ].filter(Boolean);
+  if (!metaParts.length && status) metaParts.push(status);
 
   const metaBits = [format, year ? String(year) : '', status, episodes, score ? `★ ${score}` : '']
     .filter(Boolean)
@@ -381,47 +609,42 @@ ${shareImage ? `<meta property="og:image" content="${escapeHtml(shareImage)}" />
 <meta name="twitter:description" content="${escapeHtml(metaDescription)}" />
 ${shareImage ? `<meta name="twitter:image" content="${escapeHtml(shareImage)}" />` : ''}`;
 
-  const chips = [
-    format ? `<span class="chip">${escapeHtml(format)}</span>` : '',
-    year ? `<span class="chip">${escapeHtml(String(year))}</span>` : '',
-    status && status !== format
-      ? `<span class="chip${media && media.status === 'RELEASING' ? ' airing' : ''}">${escapeHtml(status)}</span>`
-      : '',
-    episodes ? `<span class="chip">${escapeHtml(episodes)}</span>` : '',
-    score ? `<span class="chip score">★ ${escapeHtml(score)}</span>` : '',
-    ...genres.map(genre => `<span class="chip genre">${escapeHtml(genre)}</span>`),
-  ]
-    .filter(Boolean)
+  const metaLine = metaParts
+    .map(part => escapeHtml(part))
+    .join('<span class="sep" aria-hidden="true">•</span>');
+
+  const genrePills = genres
+    .map(genre => `<span class="genre-pill">${escapeHtml(genre)}</span>`)
     .join('');
 
-  const poster = cover
-    ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(title)} cover" loading="eager" referrerpolicy="no-referrer" />`
-    : escapeHtml(title.slice(0, 1).toUpperCase());
+  const artImage = cover || banner;
+  const backgroundImage = banner || cover;
+  const heroClass = artImage ? 'anime-hero' : 'anime-hero no-art';
+  const artMarkup = artImage
+    ? `<div class="hero-art"><div class="hero-art-inner"><img src="${escapeHtml(artImage)}" alt="${escapeHtml(title)} artwork" loading="eager" referrerpolicy="no-referrer" /></div></div>`
+    : '';
 
-  const bannerMarkup = banner
-    ? `<div class="banner"><img src="${escapeHtml(banner)}" alt="${escapeHtml(title)} banner" loading="eager" referrerpolicy="no-referrer" /></div>`
-    : `<div class="banner" aria-hidden="true"></div>`;
-
-  const body = `<article class="card">
-    ${bannerMarkup}
-    <div class="body">
-      <div class="hero">
-        <div class="poster">${poster}</div>
-        <div class="hero-copy">
-          <h1>${escapeHtml(title)}</h1>
-          ${altTitle ? `<p class="alt-title">${escapeHtml(altTitle)}</p>` : ''}
+  const body = `<article class="${heroClass}" style="--accent:${escapeHtml(accent)}">
+    <div class="hero-bg"${backgroundImage ? ` style="background-image:url(&quot;${escapeHtml(backgroundImage)}&quot;)"` : ''}></div>
+    ${artMarkup}
+    <div class="hero-inner">
+      <div class="hero-info">
+        ${metaLine ? `<p class="meta-line">${metaLine}</p>` : ''}
+        <h1>${escapeHtml(title)}</h1>
+        ${altTitle ? `<p class="alt-title">${escapeHtml(altTitle)}</p>` : ''}
+        ${studio ? `<p class="studio">${escapeHtml(studio)}</p>` : ''}
+        ${score ? `<div class="score-row" aria-label="Average score ${escapeHtml(score)}"><span class="star" aria-hidden="true">★</span><span class="score-num">${escapeHtml(score)}</span></div>` : ''}
+        ${genrePills ? `<div class="genres">${genrePills}</div>` : ''}
+        ${synopsis ? `<p class="synopsis">${escapeHtml(synopsis)}</p>` : ''}
+        <div class="cta hero-cta">
+          <a class="btn btn-primary" id="open-app" href="anilove://anime/${id}">Open in AniLove</a>
+          <a class="btn btn-ghost" href="${APK_DOWNLOAD_PATH}">Download APK</a>
         </div>
-      </div>
-      <div class="chips">${chips}</div>
-      ${synopsis ? `<p class="synopsis">${escapeHtml(synopsis)}</p>` : ''}
-      <div class="cta">
-        <a class="btn btn-primary" id="open-app" href="anilove://anime/${id}">Open in AniLove</a>
-        <a class="btn btn-ghost" href="${APK_DOWNLOAD_PATH}">Download APK</a>
-      </div>
-      <p class="helper"><strong>AniLove</strong> is a free AniList client for Android. If the app is installed, this link opens it automatically.</p>
-      <div class="foot">
-        <span><a href="${escapeHtml(safeAniListUrl(media, id))}" rel="noopener">View on AniList</a></span>
-        <span><a href="/">About AniLove</a></span>
+        <p class="helper"><strong>AniLove</strong> is a free AniList client for Android. If the app is installed, this link opens it automatically.</p>
+        <div class="foot">
+          <span><a href="${escapeHtml(safeAniListUrl(media, id))}" rel="noopener">View on AniList</a></span>
+          <span><a href="/">About AniLove</a></span>
+        </div>
       </div>
     </div>
   </article>
@@ -770,7 +993,7 @@ async function handleAnimeRequest(request, rawId, ctx, env) {
     return response;
   }
 
-  if (!result || result.notFound || !result.media) {
+  if (!result || result.notFound || !result.media || isBlockedAdultMedia(result.media)) {
     return htmlResponse(notFoundPage(), 404, 'no-store');
   }
 

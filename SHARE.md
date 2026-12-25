@@ -25,9 +25,16 @@ uses AniList's own generated card.
 If animap.id is unreachable, the Worker tries the AniList anime page directly. Responses
 include `x-anilove-source: animap | anilist-page` to show which path was used.
 
-Adult titles are not explicitly filtered in the share Worker. The app still sends adult
-titles to their AniList URL instead of generating a site share link, but a direct
-`/anime/<id>` URL will resolve when AniMap has that record.
+The `/anime/<id>` page uses a card-style hero adapted from the AniList social card:
+blurred artwork background, season/format/episode line, big title, accent-coloured studio and
+score, genre pills, and the cover art in a slanted panel on the right (stacked on mobile).
+
+Adult / 18+ titles are blocked on the share Worker and return the `404` `noindex` page.
+Detection is layered because AniMap's raw payload does not include AniList's `isAdult` flag:
+it blocks when `isAdult` is true, when metadata mentions `18+` / `R-18` / `NSFW` / explicit
+adult wording, or when genres/tags include `Hentai`, `Ecchi`, `Nudity`, or similar adult tags
+(`Primarily Adult Cast` is ignored). The app still sends adult titles to their AniList URL
+instead of generating a site share link.
 
 ## Hosting
 
@@ -93,9 +100,8 @@ Links at install time from `https://<host>/.well-known/assetlinks.json`.
 
 ## Behavior
 
-- Unknown IDs return the `404` page with `noindex, nofollow`. Adult titles are not explicitly
-  filtered by the Worker; the app still sends adult titles to their AniList URL instead of
-  generating a share-site link.
+- Unknown IDs and blocked adult/18+ titles return the `404` page with `noindex, nofollow`. The
+  app still sends adult titles to their AniList URL instead of generating a share-site link.
 - The page has an **Open in AniLove** button (`anilove://anime/<id>` with an Android intent
   fallback) and a **Download APK** button that points at `/download/AniLove.apk` (same-origin
   Worker proxy with a generic binary content type). The GitHub release asset stays attached for
