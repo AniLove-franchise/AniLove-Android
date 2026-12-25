@@ -22,11 +22,14 @@
 const ANIMAP_API = 'https://animap.id/api/anilist';
 const ANILIST_SITE = 'https://anilist.co';
 const PAGE_USER_AGENT = 'AniLoveShare/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)';
-const APK_URL =
+const APK_RELEASE_URL =
   'https://github.com/AniLove-franchise/AniLove-Android/releases/latest/download/AniLove.apk';
+const APK_DOWNLOAD_PATH = '/download/AniLove.apk';
+const APK_FILENAME = 'AniLove.apk';
+const APK_CONTENT_TYPE = 'application/vnd.android.package-archive';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
 // Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 4;
+const RENDER_CACHE_VERSION = 5;
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -280,7 +283,27 @@ function notFoundPage() {
       <h1>This title isn’t available</h1>
       <p>The AniLove share link may be invalid, or this title can’t be shared here. Open AniLove to explore anime on AniList.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="${APK_URL}" rel="noopener">Download AniLove APK</a>
+        <a class="btn btn-primary" href="${APK_DOWNLOAD_PATH}" download="${APK_FILENAME}">Download AniLove APK</a>
+        <a class="btn btn-ghost" href="/">Learn more</a>
+      </div>
+    </section>`,
+  });
+}
+
+function downloadUnavailablePage() {
+  return shell({
+    title: 'Download temporarily unavailable — AniLove',
+    noindex: true,
+    status: 503,
+    cacheControl: 'no-store',
+    headExtra:
+      '<meta property="og:site_name" content="AniLove" />\n<meta property="og:title" content="Download temporarily unavailable — AniLove" />',
+    body: `<section class="card empty">
+      <div class="mark">A</div>
+      <h1>Couldn’t start the download</h1>
+      <p>The AniLove APK couldn’t be fetched right now. Please try again in a moment.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="${APK_DOWNLOAD_PATH}" download="${APK_FILENAME}">Try again</a>
         <a class="btn btn-ghost" href="/">Learn more</a>
       </div>
     </section>`,
@@ -300,7 +323,7 @@ function unavailablePage() {
       <h1>Couldn’t load this title</h1>
       <p>Couldn’t load this title right now. Try again in a moment, or open the app to find it there.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="${APK_URL}" rel="noopener">Download AniLove APK</a>
+        <a class="btn btn-primary" href="${APK_DOWNLOAD_PATH}" download="${APK_FILENAME}">Download AniLove APK</a>
         <a class="btn btn-ghost" href="/">Learn more</a>
       </div>
     </section>`,
@@ -384,7 +407,7 @@ ${shareImage ? `<meta name="twitter:image" content="${escapeHtml(shareImage)}" /
       ${synopsis ? `<p class="synopsis">${escapeHtml(synopsis)}</p>` : ''}
       <div class="cta">
         <a class="btn btn-primary" id="open-app" href="anilove://anime/${id}">Open in AniLove</a>
-        <a class="btn btn-ghost" href="${APK_URL}" rel="noopener">Download APK</a>
+        <a class="btn btn-ghost" href="${APK_DOWNLOAD_PATH}" download="${APK_FILENAME}">Download APK</a>
       </div>
       <p class="helper"><strong>AniLove</strong> is a free AniList client for Android. If the app is installed, this link opens it automatically.</p>
       <div class="foot">
@@ -623,6 +646,61 @@ async function fetchMedia(id) {
   }
 }
 
+async function handleApkDownload(request) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' },
+    });
+  }
+
+  const upstreamHeaders = {
+    accept: '*/*',
+    'user-agent': PAGE_USER_AGENT,
+  };
+  const range = request.headers.get('range');
+  if (range) upstreamHeaders.range = range;
+
+  let upstream;
+  try {
+    upstream = await fetch(APK_RELEASE_URL, {
+      method: request.method,
+      headers: upstreamHeaders,
+      redirect: 'follow',
+    });
+  } catch (err) {
+    console.error('[share] APK download failed:', err && err.message ? err.message : err);
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+
+  if (!upstream.ok) {
+    console.error(`[share] APK upstream HTTP ${upstream.status}`);
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+
+  const headers = new Headers();
+  headers.set('content-type', APK_CONTENT_TYPE);
+  headers.set('content-disposition', `attachment; filename="${APK_FILENAME}"`);
+  headers.set('cache-control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=60');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'no-referrer');
+  headers.set('accept-ranges', upstream.headers.get('accept-ranges') || 'bytes');
+  const contentLength = upstream.headers.get('content-length');
+  if (contentLength) headers.set('content-length', contentLength);
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) headers.set('content-range', contentRange);
+  const lastModified = upstream.headers.get('last-modified');
+  if (lastModified) headers.set('last-modified', lastModified);
+
+  if (request.method === 'HEAD') {
+    return new Response(null, { status: upstream.status, headers });
+  }
+  if (!upstream.body) {
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
+
 async function handleAnimeRequest(request, rawId, ctx, env) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', {
@@ -714,8 +792,20 @@ export default {
       return htmlResponse(notFoundPage(), 404, 'no-store');
     }
 
+    if (url.pathname === APK_DOWNLOAD_PATH) {
+      return handleApkDownload(request);
+    }
+
+    if (url.pathname === '/download' || url.pathname.startsWith('/download/')) {
+      return new Response('Not found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+
     // Static assets are normally served before this script runs (run_worker_first only
-    // covers /anime/*). This fallback handles missing assets and non-GET requests.
+    // covers /anime/* and /download/*). This fallback handles missing assets and non-GET
+    // requests.
     return env.ASSETS.fetch(request);
   },
 };
