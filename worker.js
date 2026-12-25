@@ -654,18 +654,51 @@ async function handleApkDownload(request) {
     });
   }
 
-  // Keep the link on anilove.us.ci, but let the browser download the asset from
-  // GitHub's release CDN. GitHub is a well-known download host, so browsers do not
-  // stop the APK mid-download with an "unknown site" warning.
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: APK_RELEASE_URL,
-      'cache-control': 'no-store',
-      'referrer-policy': 'no-referrer',
-      'x-content-type-options': 'nosniff',
-    },
-  });
+  const upstreamHeaders = {
+    accept: '*/*',
+    'user-agent': PAGE_USER_AGENT,
+  };
+  const range = request.headers.get('range');
+  if (range) upstreamHeaders.range = range;
+
+  let upstream;
+  try {
+    upstream = await fetch(APK_RELEASE_URL, {
+      method: request.method,
+      headers: upstreamHeaders,
+      redirect: 'follow',
+    });
+  } catch (err) {
+    console.error('[share] APK download failed:', err && err.message ? err.message : err);
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+
+  if (!upstream.ok) {
+    console.error(`[share] APK upstream HTTP ${upstream.status}`);
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+
+  const headers = new Headers();
+  headers.set('content-type', APK_CONTENT_TYPE);
+  headers.set('content-disposition', `attachment; filename="${APK_FILENAME}"`);
+  headers.set('cache-control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=60');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'no-referrer');
+  headers.set('accept-ranges', upstream.headers.get('accept-ranges') || 'bytes');
+  const contentLength = upstream.headers.get('content-length');
+  if (contentLength) headers.set('content-length', contentLength);
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) headers.set('content-range', contentRange);
+  const lastModified = upstream.headers.get('last-modified');
+  if (lastModified) headers.set('last-modified', lastModified);
+
+  if (request.method === 'HEAD') {
+    return new Response(null, { status: upstream.status, headers });
+  }
+  if (!upstream.body) {
+    return htmlResponse(downloadUnavailablePage(), 503, 'no-store');
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
 }
 
 async function handleAnimeRequest(request, rawId, ctx, env) {
