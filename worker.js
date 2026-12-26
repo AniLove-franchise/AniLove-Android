@@ -37,8 +37,14 @@ const APK_DOWNLOAD_PATH = '/download/AniLove.apk';
 const APK_FILENAME = 'AniLove.apk';
 const APK_CONTENT_TYPE = 'application/binary';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
-// Bump when the rendered page changes so old Cache API entries are not reused.
-const RENDER_CACHE_VERSION = 9;
+// `/anime/<id>` is the only dynamic share-site response. Letting the browser cache the rendered
+// page for the same TTL as the edge cache means repeat views skip the Worker invocation entirely;
+// static assets are served by Workers Static Assets and keep their own headers.
+const BROWSER_CACHE_TTL_SECONDS = CACHE_TTL_SECONDS;
+const ANIME_PAGE_CACHE_CONTROL = `public, max-age=${BROWSER_CACHE_TTL_SECONDS}, s-maxage=${CACHE_TTL_SECONDS}, stale-while-revalidate=86400`;
+// Bump when the rendered page or its cached response headers change so old Cache API entries
+// are not reused.
+const RENDER_CACHE_VERSION = 10;
 const BLOCKED_GENRES = new Set(['hentai', 'ecchi']);
 const BLOCKED_TAGS = new Set([
   'hentai',
@@ -696,7 +702,7 @@ ${shareImage ? `<meta name="twitter:image" content="${escapeHtml(shareImage)}" /
     headExtra,
     body,
     status: 200,
-    cacheControl: `public, max-age=0, s-maxage=${CACHE_TTL_SECONDS}, stale-while-revalidate=86400`,
+    cacheControl: ANIME_PAGE_CACHE_CONTROL,
   });
 }
 
@@ -997,9 +1003,8 @@ async function handleAnimeRequest(request, rawId, ctx, env) {
     return htmlResponse(notFoundPage(), 404, 'no-store');
   }
 
-  const cacheControl = `public, max-age=0, s-maxage=${CACHE_TTL_SECONDS}, stale-while-revalidate=86400`;
   const html = renderAnimePage(result.media, id, origin);
-  const response = htmlResponse(html, 200, cacheControl);
+  const response = htmlResponse(html, 200, ANIME_PAGE_CACHE_CONTROL);
   response.headers.set('x-anilove-cache', 'MISS');
   if (result.source) response.headers.set('x-anilove-source', result.source);
 

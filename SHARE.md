@@ -59,6 +59,26 @@ Every other path is served directly as a static file from `docs/`. `docs/_header
 do not apply to Worker-generated `/anime/*` and `/download/*` responses, which set their own
 headers.
 
+### Browser caching
+
+Only the Worker routes (`/anime/*`, `/download/*`) invoke the Worker; static pages and assets
+are served by Workers Static Assets. A successful `/anime/<id>` page is cached in the browser
+for 6 hours, so repeat views skip the Worker invocation completely:
+
+```text
+Cache-Control: public, max-age=21600, s-maxage=21600, stale-while-revalidate=86400
+```
+
+The edge copy is also stored in Cloudflare's Cache API for 6 hours (keyed by
+`RENDER_CACHE_VERSION`) so cache misses only call AniMap once per TTL. Invalid/blocked titles
+(404) and temporary failures (503) remain `no-store`, and static site assets keep their own
+headers. Bump `RENDER_CACHE_VERSION` whenever the rendered page or its cached response headers
+change.
+
+The APK proxy at `/download/AniLove.apk` keeps a shorter cache
+(`max-age=300, s-maxage=600, stale-while-revalidate=60`) because its URL stays the same across
+releases and must pick up a new APK quickly.
+
 The **Download APK** buttons use the same-origin Worker route `/download/AniLove.apk`. The
 Worker fetches the APK from the Dropbox mirror (`www.dropbox.com` shared link with `dl=1`,
 falling back to the latest GitHub release asset) and streams it with
