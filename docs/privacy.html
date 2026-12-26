@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Privacy policy — AniLove</title>
-<meta name="description" content="How AniLove handles your data: no developer servers, no analytics, no tracking. AniList for your account, Google Drive (optional) for pictures you choose to send." />
+<meta name="description" content="How AniLove handles your data: AniList for your account, Google Drive (optional) for pictures you choose to send, and optional anonymous usage & crash diagnostics with an off switch. No ads or tracking." />
 <link rel="canonical" href="https://anilove.us.ci/privacy.html" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23ec4899'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' font-family='Arial' font-weight='900' fill='%2314060d'%3EA%3C/text%3E%3C/svg%3E" />
 <style>
@@ -68,18 +68,22 @@
 <main>
   <div class="wrap">
     <h1>Privacy policy</h1>
-    <p class="updated">Last updated 19 November 2026 · applies to AniLove for Android, version 1.3 and later</p>
+    <p class="updated">Last updated 26 December 2026 · applies to AniLove for Android, version 1.3 and later (diagnostics/telemetry applies from version 1.9.71)</p>
 
     <p class="lead">
       AniLove is an Android client for AniList. It is built and published by one independent developer.
-      <strong>There is no AniLove server.</strong> No account, database, analytics service or crash
-      reporter is operated for this app, and none of your data is sent to the developer.
+      Most of your data stays on your phone or goes directly to AniList. A small, privacy-first
+      diagnostics service operated by the developer receives anonymous daily usage summaries and
+      redacted crash/freeze logs so bugs can be found and fixed. You can switch it off at any time in
+      Settings → Diagnostics.
     </p>
 
     <div class="note">
       <p><strong>The short version.</strong> Your AniList account is handled by AniList. Your pictures are
-      handled by your own Google Drive, encrypted before upload. Everything else lives on your phone.
-      The developer never receives, sees or stores any of it.</p>
+      handled by your own Google Drive, encrypted before upload. Your library, chats, settings and
+      diagnostics history live on your phone. The only thing sent to the developer is an anonymous
+      install ID with daily usage counts and redacted crash logs (described in section 6), and you can
+      turn that off whenever you want.</p>
     </div>
 
     <h2>1. What is stored on your device</h2>
@@ -90,11 +94,16 @@
       <tr><td><strong>Chat cache</strong></td><td>So conversations open instantly and work offline</td><td>App-private storage</td></tr>
       <tr><td><strong>Downloaded episodes</strong></td><td>Offline playback, if you start a download</td><td>App-specific folder on the device</td></tr>
       <tr><td><strong>Google account email</strong> (optional)</td><td>Only to show which account is connected for picture sending</td><td>App-private storage</td></tr>
+      <tr><td><strong>Diagnostic log &amp; incident history</strong> (redacted)</td><td>To help you report problems and show crash/freeze details in Settings → Diagnostics</td><td>App-private storage: rolling log (at most ~512 KB / last 3 days), latest ~20 crash/ANR/freeze records, and queued reports</td></tr>
+      <tr><td><strong>Daily usage summaries</strong> (local queue)</td><td>To sync anonymous usage counts when diagnostics are enabled</td><td>App-private storage; kept up to 365 days if offline</td></tr>
     </table>
     <p>
-      No contacts, calendars, SMS, call logs, location, camera, microphone, photos library or device
-      identifiers are read. Pictures are picked through Android's own photo picker, which hands the app
-      only the single image you select.
+      No contacts, calendars, SMS, call logs, location, camera, microphone, photos library or
+      hardware/advertising identifiers are read. A random install ID (UUID) is generated on the device
+      for anonymous usage counting; it is not your Android advertising ID and is not linked to any
+      hardware identifier. Pictures are picked through Android's own photo picker, which hands the app
+      only the single image you select; a screenshot is only read if you choose to attach one to a
+      diagnostic report.
     </p>
 
     <h2>2. What goes to AniList</h2>
@@ -135,6 +144,7 @@
       <tr><td><strong>AniZip, trace.moe</strong></td><td>Episode metadata; the optional scene finder</td><td>The show/season, or the frame you choose to search</td></tr>
       <tr><td><strong>Anime streaming providers</strong></td><td>You pick a source and press play</td><td>Normal web requests from your device; those providers see your IP and may set their own cookies in the player</td></tr>
       <tr><td><strong>Image and quote services</strong></td><td>Wallpapers, character art, quotes, news feeds</td><td>Ordinary image/page requests; no account data</td></tr>
+      <tr><td><strong>AniLove diagnostics service</strong> (Cloudflare Worker, D1, R2 on a separate Cloudflare account)</td><td>Throttled anonymous daily usage sync on launch/foreground, and crash/freeze reports after an incident or when you send one</td><td>Random install ID, app/OS/device metadata, daily counters, redacted logs/stack traces, optional description and compressed screenshot. The server derives a country code from Cloudflare's edge header; raw IP addresses are not stored.</td></tr>
     </table>
     <p>
       AniLove does not proxy these requests through any server of its own. What each provider does with
@@ -157,13 +167,54 @@
       coordinates. Animated GIFs are sent as they are.
     </p>
 
-    <h2>6. What the developer never receives</h2>
+    <h2>6. Diagnostics, telemetry and crash reports</h2>
+    <p>
+      AniLove records anonymous, local-first diagnostics to help find and fix bugs. Sharing is on by
+      default and can be turned off at any time in <strong>Settings → Diagnostics</strong>. When it is
+      off, nothing is uploaded and the local queue, pending reports and native counters are cleared.
+    </p>
+    <h3>Anonymous daily usage summary</h3>
+    <p>Uploaded at most about once every 30 minutes (and when you tap “Sync now”):</p>
     <ul>
-      <li>No analytics, telemetry, crash reports, advertising IDs or usage statistics.</li>
-      <li>No AniList token, Google token, message, picture or file list.</li>
-      <li>No account of any kind is created for AniLove.</li>
-      <li>Nothing is sold, rented or shared with advertisers — there is nothing to share.</li>
+      <li>A random <strong>install ID</strong> (UUID generated by the app), first-open time, app version
+      and previous version/upgrade time, Android version/SDK, device model/manufacturer, locale,
+      timezone offset, and a country code derived on the server from Cloudflare's edge header. Raw IP
+      addresses are not stored.</li>
+      <li>Counts only: opens, sessions (30-minute gap), foreground active time split between signed-out
+      and AniList-signed-in use (no account identity), whether notifications are enabled, stream
+      attempts/failures per provider name, JavaScript error counts with a few redacted error groups and
+      a coarse screen label (for example “home” or “watch”), native crash/ANR/freeze counts, cold-start
+      timing, and update-funnel counts (checks, available, download started/succeeded/failed, installer
+      opened, kill-switch blocked).</li>
     </ul>
+    <h3>Crash, ANR and freeze reports</h3>
+    <ul>
+      <li>When the app crashes, stops responding or freezes, a redacted log and stack trace are saved in
+      app-private storage. On the next launch (or after recovery) the app asks what you were doing and
+      offers an optional screenshot. The redacted logs are sent automatically even if you dismiss the
+      prompt; adding a description or screenshot is always optional.</li>
+      <li>Screenshots are never captured automatically. If you pick one, it is resized to at most ~720 px
+      on its longest edge, re-encoded as JPEG at about 60% quality (lowered if needed to stay around
+      100 KB), and EXIF/GPS metadata is stripped before upload.</li>
+      <li>You can also open Settings → Diagnostics at any time to review the local log, crash history,
+      sync status and storage stats, and send a report with a description and optional screenshot.</li>
+    </ul>
+    <h3>What is never collected</h3>
+    <ul>
+      <li>No raw IP address, advertising ID, AniList user ID/username/email, AniList or Google token,
+      chat message, picture, search text, watch history or watched titles, episode URLs, PIN or backup
+      answers, raw event stream, or online/presence status.</li>
+      <li>No account of any kind is created for AniLove. Nothing is sold, rented or shared with
+      advertisers — there is nothing to sell.</li>
+    </ul>
+    <p>
+      Logs, stack traces and report text pass through redaction before they are stored or sent: URL
+      query strings and fragments, tokens, passwords, email addresses and sensitive key/value pairs are
+      replaced. Diagnostic reports and attached screenshots are deleted from the service after about
+      90 days; anonymous daily summaries are kept in aggregate form. The service runs on Cloudflare
+      (Worker, D1 database, R2 storage) in an account separate from the public website, and the admin
+      dashboard is protected by Cloudflare Access.
+    </p>
 
     <h2>7. Security measures</h2>
     <ul>
@@ -171,6 +222,8 @@
       <li>Android cloud backup is disabled for the app, so tokens are not copied off the device by backup.</li>
       <li>Tokens are kept in app-private storage, separated per profile, and never written to logs.</li>
       <li>The app's WebView cannot read device files, and page scripts cannot reach the native bridge from any origin other than the app itself.</li>
+      <li>Diagnostic logs, incidents, queued summaries and queued reports live only in app-private storage, with bounded sizes, and are redacted before being written or uploaded.</li>
+      <li>Raw IP addresses are not stored by the diagnostics service; only a server-derived country code is kept.</li>
       <li>Every release is signed with the same certificate; Android refuses to install an update signed by anyone else.</li>
     </ul>
     <p>No system is perfect. If you find a security problem, please report it privately through the repository's issue tracker.</p>
@@ -181,21 +234,24 @@
       <li><strong>Delete pictures</strong> in Google Drive, or disconnect Drive in the app.</li>
       <li><strong>Revoke AniList access</strong> at anilist.co/settings/apps.</li>
       <li><strong>Revoke Google access</strong> at myaccount.google.com/permissions.</li>
+      <li><strong>Turn diagnostics off</strong> in Settings → Diagnostics. This stops all uploads and clears the local usage queue, pending reports and native counters.</li>
+      <li><strong>Review, copy, export or clear</strong> the local redacted diagnostic log and incident history in Settings → Diagnostics, or send a report anytime.</li>
       <li><strong>Remove everything local</strong> by clearing the app's storage or uninstalling it.</li>
     </ul>
 
     <h2>9. Children</h2>
     <p>
       AniLove is not directed at children under 13 and requires an AniList account, which itself has a
-      minimum age. The app does not knowingly collect any personal data from anyone — there is no server
-      to collect it on.
+      minimum age. The diagnostics service uses only a random install ID and does not knowingly collect
+      personal data from anyone; it is not used to identify or contact any user.
     </p>
 
     <h2>10. Changes to this policy</h2>
     <p>
       If a future version changes what leaves your device, this page will be updated before that version
       is released, and the date at the top will change. The app never adds a new third-party service
-      silently.
+      silently. This version adds the optional diagnostics service described in section 6 and the
+      on-device diagnostics log.
     </p>
 
     <h2>11. Contact</h2>
