@@ -84,8 +84,8 @@
       handled by your own Google Drive, encrypted before upload. Your library, chats, settings and
       diagnostics history live on your phone. The only thing sent to the developer is a random install
       ID with your profile display name (AniList username if signed in, or guest display name), daily
-      usage counts, redacted crash logs and any report you choose to send (described in section 6),
-      and you can turn that off whenever you want.</p>
+      usage counts, redacted crash logs, any report you choose to send and support messages you
+      write to the developer (described in section 6), and you can turn that off whenever you want.</p>
     </div>
 
     <h2>1. What is stored on your device</h2>
@@ -98,6 +98,7 @@
       <tr><td><strong>Google account email</strong> (optional)</td><td>Only to show which account is connected for picture sending</td><td>App-private storage</td></tr>
       <tr><td><strong>Diagnostic log &amp; incident history</strong> (redacted)</td><td>To help you report problems and show crash/freeze details in Settings → Diagnostics</td><td>App-private storage: rolling log (at most ~512 KB / last 3 days), latest ~20 crash/ANR/freeze records, and queued reports</td></tr>
       <tr><td><strong>Daily usage summaries</strong> (local queue)</td><td>To sync usage counts and the profile display name when diagnostics are enabled</td><td>App-private storage; kept up to 365 days if offline</td></tr>
+      <tr><td><strong>Support conversation</strong> (local copy)</td><td>To show your messages and replies from the developer and retry sending if offline</td><td>App-private storage; the latest 300 messages and up to 50 unsent messages</td></tr>
     </table>
     <p>
       No contacts, calendars, SMS, call logs, location, camera, microphone, photos library or
@@ -143,10 +144,10 @@
       <tr><th>Service</th><th>When</th><th>What is sent</th></tr>
       <tr><td><strong>Tenor</strong></td><td>You open the GIF/sticker picker</td><td>Your search words</td></tr>
       <tr><td><strong>Jikan</strong> (public MyAnimeList metadata API)</td><td>Anime/manga details, news, schedules</td><td>The title or ID being looked at</td></tr>
-      <tr><td><strong>AniZip, trace.moe</strong></td><td>Episode metadata; the optional scene finder</td><td>The show/season, or the frame you choose to search</td></tr>
+      <tr><td><strong>AniZip</strong></td><td>Episode metadata</td><td>The show/season</td></tr>
       <tr><td><strong>Anime streaming providers</strong></td><td>You pick a source and press play</td><td>Normal web requests from your device; those providers see your IP and may set their own cookies in the player</td></tr>
-      <tr><td><strong>Image and quote services</strong></td><td>Wallpapers, character art, quotes, news feeds</td><td>Ordinary image/page requests; no account data</td></tr>
-      <tr><td><strong>AniLove diagnostics service</strong> (Cloudflare Worker + D1 on a separate Cloudflare account)</td><td>Throttled daily usage sync on launch/foreground, crash/freeze reports after an incident, and reports you send from Report to Dev or Diagnostics</td><td>Random install ID, profile display name (AniList username when signed in, otherwise the local guest display name), account mode (AniList or guest), app/OS/device metadata, daily counters, redacted logs/stack traces, Report to Dev type and issue type, and for Anime reports the affected anime ID/title and episode you entered, optional description and compressed screenshot. The server derives a country code from Cloudflare's edge header; raw IP addresses are not stored.</td></tr>
+      <tr><td><strong>Image and quote services</strong></td><td>Wallpapers, character art, quotes</td><td>Ordinary image/page requests; no account data</td></tr>
+      <tr><td><strong>AniLove diagnostics service</strong> (Cloudflare Worker + D1 on a separate Cloudflare account)</td><td>Throttled daily usage sync on launch/foreground, crash/freeze reports after an incident, and reports or support messages you send from Report to Dev, Support or Diagnostics</td><td>Random install ID, profile display name (AniList username when signed in, otherwise the local guest display name), account mode (AniList or guest), app/OS/device metadata, daily counters, redacted logs/stack traces, Report to Dev type and issue type, and for Anime reports the affected anime ID/title and episode you entered, optional description and compressed screenshot, and the support conversation text. The server derives a country code from Cloudflare's edge header; raw IP addresses are not stored.</td></tr>
     </table>
     <p>
       AniLove does not proxy these requests through any server of its own. What each provider does with
@@ -173,7 +174,8 @@
     <p>
       AniLove records privacy-first, local-first diagnostics to help find and fix bugs. Sharing is on by
       default and can be turned off at any time in <strong>Settings → Diagnostics</strong>. When it is
-      off, nothing is uploaded and the local queue, pending reports and native counters are cleared.
+      off, nothing is uploaded and the local queue, pending reports, unsent support messages and
+      native counters are cleared.
     </p>
     <h3>Daily usage summary</h3>
     <p>Uploaded at most about once every 30 minutes (and when you tap “Sync now”):</p>
@@ -219,6 +221,18 @@
       server. Report metadata is stored with the report row and linked to the same random install ID
       and profile display name so the developer can follow up.</li>
     </ul>
+    <h3>Support messages</h3>
+    <ul>
+      <li>Settings → Report to Dev &amp; Support lets you write a message to the developer and see
+      replies in the same thread. Messages are limited to 2000 characters and are sent through the
+      same telemetry sync request only when diagnostics sharing is on; replies arrive on a later
+      sync and there is no push notification for support replies.</li>
+      <li>Support messages are stored on the diagnostics service keyed to the random install ID and
+      linked to your profile display name, account mode and app/device metadata so the developer can
+      reply. Message text is sanitized and length-limited on the server and is not used for anything
+      else. Unlike diagnostic reports (deleted after about 90 days), a support conversation is kept
+      so the thread can continue; you can ask for it to be deleted through the issue tracker.</li>
+    </ul>
     <h3>What is never collected</h3>
     <ul>
       <li>No raw IP address, advertising ID, AniList user ID, email address, AniList or Google token,
@@ -259,8 +273,8 @@
       <li><strong>Delete pictures</strong> in Google Drive, or disconnect Drive in the app.</li>
       <li><strong>Revoke AniList access</strong> at anilist.co/settings/apps.</li>
       <li><strong>Revoke Google access</strong> at myaccount.google.com/permissions.</li>
-      <li><strong>Turn diagnostics off</strong> in Settings → Diagnostics. This stops all uploads and clears the local usage queue, pending reports and native counters.</li>
-      <li><strong>Review, copy, export or clear</strong> the local redacted diagnostic log and incident history in Settings → Diagnostics, or send a structured report from Settings → Report to Dev anytime.</li>
+      <li><strong>Turn diagnostics off</strong> in Settings → Diagnostics. This stops all uploads and clears the local usage queue, pending reports, unsent support messages and native counters.</li>
+      <li><strong>Review, copy, export or clear</strong> the local redacted diagnostic log and incident history in Settings → Diagnostics, or send a structured report or support message from Settings → Report to Dev &amp; Support anytime.</li>
       <li><strong>Remove everything local</strong> by clearing the app's storage or uninstalling it.</li>
     </ul>
 
@@ -277,8 +291,9 @@
       If a future version changes what leaves your device, this page will be updated before that version
       is released, and the date at the top will change. The app never adds a new third-party service
       silently. This version adds the optional diagnostics service described in section 6, the
-      on-device diagnostics log, and the structured Report to Dev fields (report type, issue type,
-      and optional affected anime/episode for Anime reports).
+      on-device diagnostics log, the structured Report to Dev fields (report type, issue type,
+      and optional affected anime/episode for Anime reports), and the user-to-developer support
+      thread delivered through the diagnostics sync.
     </p>
 
     <h2>11. Contact</h2>
