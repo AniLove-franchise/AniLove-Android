@@ -20,19 +20,17 @@ Please include:
   access, a rooted device…);
 - the shortest reproduction you can manage.
 
-Never paste an AniList token, Google token, email address, private message, or a picture share
-link. If a credential may be exposed, revoke it first:
-[AniList apps](https://anilist.co/settings/apps) ·
-[Google permissions](https://myaccount.google.com/permissions).
+Never paste an AniList token, email address or private message. If a credential may be exposed,
+revoke it first at [AniList apps](https://anilist.co/settings/apps).
 
 ## Scope
 
-In scope: the Android APK, this website, the release and update channel, and the picture
-encryption scheme.
+In scope: the Android APK, this website, the release and update channel, and the diagnostics
+service.
 
-Out of scope: vulnerabilities in AniList, Google Drive, Tenor, Jikan or the streaming sites the
-app can open; requests for features; and anything that requires a rooted device or a modified APK
-that no longer matches the published SHA-256.
+Out of scope: vulnerabilities in AniList, Tenor, Jikan or the streaming sites the app can open;
+requests for features; and anything that requires a rooted device or a modified APK that no
+longer matches the published SHA-256.
 
 ## What to expect
 

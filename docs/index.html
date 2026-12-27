@@ -4,13 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AniLove — AniList client for Android</title>
-<meta name="description" content="AniLove is an Android client for AniList: tracking, streaming, fan art, schedules, watch-order timelines and Instagram-style DMs with encrypted picture sharing. No AniLove account, no servers, no tracking." />
+<meta name="description" content="AniLove is an Android client for AniList: tracking, streaming, fan art, schedules, watch-order timelines and Instagram-style DMs. No AniLove account, no ads, no tracking." />
 <link rel="canonical" href="https://anilove.us.ci/" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23ec4899'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' font-family='Arial' font-weight='900' fill='%2314060d'%3EA%3C/text%3E%3C/svg%3E" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="AniLove" />
 <meta property="og:title" content="AniLove — AniList client for Android" />
-<meta property="og:description" content="Track anime and manga, stream episodes, and message friends in an Instagram-style inbox that runs on AniList messages. Encrypted picture sharing, no AniLove server." />
+<meta property="og:description" content="Track anime and manga, stream episodes, and message friends in an Instagram-style inbox that runs on AniList messages. No AniLove account." />
 <meta property="og:url" content="https://anilove.us.ci/" />
 <meta property="og:image" content="https://anilove.us.ci/assets/og-cover.jpg" />
 <meta property="og:image:width" content="1200" />
@@ -18,7 +18,7 @@
 <meta property="og:image:alt" content="AniLove — AniList client for Android" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="AniLove — AniList client for Android" />
-<meta name="twitter:description" content="An AniList client with an Instagram-style inbox, encrypted pictures and a native player. No AniLove server, no tracking." />
+<meta name="twitter:description" content="An AniList client with an Instagram-style inbox, schedules, fan art and a native player. No AniLove account, no tracking." />
 <meta name="twitter:image" content="https://anilove.us.ci/assets/og-cover.jpg" />
 <!-- If Google Search Console asks for an HTML tag instead of a file, paste it here:
 <meta name="google-site-verification" content="..." />
@@ -129,11 +129,10 @@
       <a class="btn btn-primary" href="/download/AniLove.apk">
         ⬇ Download the APK
       </a>
-      <a class="btn btn-ghost" href="https://github.com/AniLove-franchise/AniLove-Android/releases">All releases</a>
     </div>
     <p class="meta">
-      Android 7.0 or newer · about 9.5 MB · signed with the same key since v1.3 ·
-      SHA-256 published in every release · the APK is attached to the newest release
+      Android 7.0 or newer · signed with the same key since v1.3 ·
+      verify the signer fingerprint below after downloading
     </p>
   </div>
 
@@ -158,19 +157,9 @@
           <p>An Instagram-style inbox, replies, reactions, seen marks and editing — all stored as AniList messages.</p>
         </div>
         <div class="card">
-          <span class="icon">🖼️</span>
-          <h3>Encrypted pictures</h3>
-          <p>Send photos through your own Google Drive, encrypted on the phone. The receiver needs no Google account.</p>
-        </div>
-        <div class="card">
           <span class="icon">🎞️</span>
           <h3>GIFs &amp; stickers</h3>
           <p>Search Tenor and send a GIF in one tap. The link that gets sent is what AniList stores.</p>
-        </div>
-        <div class="card">
-          <span class="icon">🔐</span>
-          <h3>Per-profile sessions</h3>
-          <p>Keep more than one AniList account on the device, each behind an optional PIN, with the tokens kept apart.</p>
         </div>
       </div>
     </div>
@@ -223,7 +212,6 @@
         <li><strong>Download the APK</strong> with the button above. It always points at the newest release. Chrome may show a “File might be harmful” warning for any APK download — tap <strong>Download anyway</strong>; the release notes list the SHA-256 to verify it.</li>
         <li><strong>Allow installs from this source.</strong> Android will ask once; approve it for your browser or file manager.</li>
         <li><strong>Open AniLove and sign in with AniList.</strong> Sign-in happens on AniList's own page, then comes back to the app.</li>
-        <li><strong>Optional:</strong> connect Google Drive if you want to send pictures. Only the sender needs it.</li>
       </ol>
       <div class="note">
         <strong>Updates keep your data.</strong> Every release is signed with the same certificate, so new
@@ -237,7 +225,7 @@
     <div class="wrap">
       <h2>Verify the download</h2>
       <p class="sub">
-        Every release lists the APK's SHA-256 in its notes; compare it with
+        Compare the downloaded file's SHA-256 with
         <code>certutil -hashfile AniLove.apk SHA256</code>. To check the signer with the Android SDK:
         <code>apksigner verify --print-certs AniLove.apk</code>. The certificate SHA-256 is always:
       </p>
@@ -253,10 +241,9 @@
     <div class="wrap">
       <h2>Privacy in one paragraph</h2>
       <p class="sub">
-        The developer operates no server, no database and no analytics. Your AniList token never leaves
-        the device except to AniList itself. Shared pictures are encrypted with AES-256-GCM before they
-        are uploaded, and the key travels inside the chat message — which means AniList, and the person
-        you are talking to, can read it. That is the honest limit.
+        Your AniList token stays on your device and is only used for AniList. AniLove also sends
+        privacy-first daily diagnostics, crash reports and any report or support message you choose
+        to send; you can turn diagnostics off at any time in Settings → Diagnostics.
       </p>
       <p class="sub" style="margin-bottom:0">
         Full details: <a href="privacy.html">Privacy policy</a>.
@@ -267,9 +254,8 @@
 
 <footer>
   <div class="wrap">
-    <p><strong>AniLove</strong> is an unofficial client. Not affiliated with AniList, Google, Tenor or MyAnimeList.</p>
-    <p>Pictures are stored in your own Google Drive when you send them. AniLove has no access to that account.</p>
-    <p><a href="privacy.html">Privacy policy</a> · <a href="https://github.com/AniLove-franchise/AniLove-Android/releases">All releases</a> · <a href="https://github.com/AniLove-franchise/AniLove-Android/issues">Report a problem</a></p>
+    <p><strong>AniLove</strong> is an unofficial client. Not affiliated with AniList, Tenor or MyAnimeList.</p>
+    <p><a href="privacy.html">Privacy policy</a> · Use Settings → Report to Dev &amp; Support in the app to report a problem.</p>
     <p>© 2026 AniLove</p>
   </div>
 </footer>

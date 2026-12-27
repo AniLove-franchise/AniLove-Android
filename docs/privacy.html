@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Privacy policy — AniLove</title>
-<meta name="description" content="How AniLove handles your data: AniList for your account, Google Drive (optional) for pictures you choose to send, and optional privacy-first usage & crash diagnostics with an off switch. No ads or tracking." />
+<meta name="description" content="How AniLove handles your data: AniList for your account and optional privacy-first usage & crash diagnostics with an off switch. No ads or tracking." />
 <link rel="canonical" href="https://anilove.us.ci/privacy.html" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23ec4899'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' font-family='Arial' font-weight='900' fill='%2314060d'%3EA%3C/text%3E%3C/svg%3E" />
 <style>
@@ -80,22 +80,20 @@
     </p>
 
     <div class="note">
-      <p><strong>The short version.</strong> Your AniList account is handled by AniList. Your pictures are
-      handled by your own Google Drive, encrypted before upload. Your library, chats, settings and
-      diagnostics history live on your phone. The only thing sent to the developer is a random install
+      <p><strong>The short version.</strong> Your AniList account is handled by AniList. Your library,
+      chats, settings and diagnostics history live on your phone. The only thing sent to the developer is a random install
       ID with your profile display name (AniList username if signed in, or guest display name), daily
       usage counts, redacted crash logs, any report you choose to send and support messages you
-      write to the developer (described in section 6), and you can turn that off whenever you want.</p>
+      write to the developer (described in section 4), and you can turn that off whenever you want.</p>
     </div>
 
     <h2>1. What is stored on your device</h2>
     <table>
       <tr><th>Data</th><th>Why</th><th>Where</th></tr>
-      <tr><td><strong>AniList access token</strong></td><td>To call the AniList API as you</td><td>App-private storage, per profile, behind an optional PIN</td></tr>
-      <tr><td><strong>Settings</strong> (theme, playback, notifications, profiles)</td><td>To remember your choices</td><td>App-private storage</td></tr>
+      <tr><td><strong>AniList access token</strong></td><td>To call the AniList API as you</td><td>App-private storage, behind an optional PIN</td></tr>
+      <tr><td><strong>Settings</strong> (theme, playback, notifications)</td><td>To remember your choices</td><td>App-private storage</td></tr>
       <tr><td><strong>Chat cache</strong></td><td>So conversations open instantly and work offline</td><td>App-private storage</td></tr>
       <tr><td><strong>Downloaded episodes</strong></td><td>Offline playback, if you start a download</td><td>App-specific folder on the device</td></tr>
-      <tr><td><strong>Google account email</strong> (optional)</td><td>Only to show which account is connected for picture sending</td><td>App-private storage</td></tr>
       <tr><td><strong>Diagnostic log &amp; incident history</strong> (redacted)</td><td>To help you report problems and show crash/freeze details in Settings → Diagnostics</td><td>App-private storage: rolling log (at most ~512 KB / last 3 days), latest ~20 crash/ANR/freeze records, and queued reports</td></tr>
       <tr><td><strong>Daily usage summaries</strong> (local queue)</td><td>To sync usage counts and the profile display name when diagnostics are enabled</td><td>App-private storage; kept up to 365 days if offline</td></tr>
       <tr><td><strong>Support conversation</strong> (local copy)</td><td>To show your messages and replies from the developer and retry sending if offline</td><td>App-private storage; the latest 300 messages and up to 50 unsent messages</td></tr>
@@ -104,9 +102,8 @@
       No contacts, calendars, SMS, call logs, location, camera, microphone, photos library or
       hardware/advertising identifiers are read. A random install ID (UUID) is generated on the device
       for usage counting; it is not your Android advertising ID and is not linked to any
-      hardware identifier. Pictures are picked through Android's own photo picker, which hands the app
-      only the single image you select; a screenshot is only read if you choose to attach one to a
-      diagnostic report.
+      hardware identifier. A screenshot is only read if you choose to attach one to a diagnostic
+      report through Android's own picker, which hands the app only the single image you select.
     </p>
 
     <h2>2. What goes to AniList</h2>
@@ -119,26 +116,7 @@
       <a href="https://anilist.co/settings/apps" rel="noopener">anilist.co/settings/apps</a>.
     </p>
 
-    <h2>3. What goes to Google (only if you connect Drive)</h2>
-    <p>
-      Sending a picture is optional. If you connect Google Drive, AniLove requests one permission:
-      <strong>access to files the app itself creates</strong> (<code>drive.file</code>). It cannot list,
-      read or modify anything else in your Drive.
-    </p>
-    <ul>
-      <li>Your Google <strong>email address</strong> is read once so the app can show which account is connected.</li>
-      <li>The picture is <strong>encrypted on the phone</strong> before it is uploaded, and the encrypted file is placed in your Drive.</li>
-      <li>The file is marked "anyone with the link can view" so the person you are messaging can download it <em>without</em> a Google account. Because it is encrypted, a link by itself reveals nothing readable.</li>
-      <li>Google never receives the decryption key. AniList does — see section 5.</li>
-    </ul>
-    <p>
-      You can disconnect Drive in the app at any time, delete the files in your Drive like any other file,
-      or revoke access entirely at
-      <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.
-      Google's handling of the file is covered by Google's privacy policy.
-    </p>
-
-    <h2>4. Other services the app contacts</h2>
+    <h2>3. Other services the app contacts</h2>
     <p>Only when the matching feature is used, and always over HTTPS:</p>
     <table>
       <tr><th>Service</th><th>When</th><th>What is sent</th></tr>
@@ -155,22 +133,7 @@
       inside the app; treat them like any website you visit.
     </p>
 
-    <h2>5. Encryption, in plain language</h2>
-    <div class="warn">
-      <p><strong>What it protects:</strong> Google, link scanners, and anyone who finds the link. They
-      only ever get unreadable bytes.</p>
-      <p><strong>What it does not protect:</strong> AniList and the person you are talking to. The key
-      travels inside the chat message, and AniList stores that message. This is encryption for storage
-      and transport, not end-to-end encryption against the chat service.</p>
-    </div>
-    <p>
-      Pictures are encrypted with AES-256-GCM using a fresh random key per file. The key is placed in the
-      part of the URL after <code>#</code>, which browsers and servers never send anywhere. Before
-      upload, photos are re-encoded, which also removes EXIF metadata such as camera model and GPS
-      coordinates. Animated GIFs are sent as they are.
-    </p>
-
-    <h2>6. Diagnostics, telemetry and crash reports</h2>
+    <h2>4. Diagnostics, telemetry and crash reports</h2>
     <p>
       AniLove records privacy-first, local-first diagnostics to help find and fix bugs. Sharing is on by
       default and can be turned off at any time in <strong>Settings → Diagnostics</strong>. When it is
@@ -231,11 +194,12 @@
       linked to your profile display name, account mode and app/device metadata so the developer can
       reply. Message text is sanitized and length-limited on the server and is not used for anything
       else. Unlike diagnostic reports (deleted after about 90 days), a support conversation is kept
-      so the thread can continue; you can ask for it to be deleted through the issue tracker.</li>
+      so the thread can continue; you can ask for it to be deleted by sending a follow-up Support
+      message from the app.</li>
     </ul>
     <h3>What is never collected</h3>
     <ul>
-      <li>No raw IP address, advertising ID, AniList user ID, email address, AniList or Google token,
+      <li>No raw IP address, advertising ID, AniList user ID, email address, AniList token,
       chat message, picture, search text, watch history or watched titles collected automatically
       (the only anime title/ID sent is the one you explicitly attach to an Anime Report to Dev
       submission), episode URLs, PIN or backup answers, raw event stream, or online/presence status.</li>
@@ -255,30 +219,28 @@
       by a password login and a signed session cookie.
     </p>
 
-    <h2>7. Security measures</h2>
+    <h2>5. Security measures</h2>
     <ul>
       <li>All network traffic uses HTTPS; cleartext HTTP is disabled at the Android platform level.</li>
       <li>Android cloud backup is disabled for the app, so tokens are not copied off the device by backup.</li>
-      <li>Tokens are kept in app-private storage, separated per profile, and never written to logs.</li>
+      <li>Tokens are kept in app-private storage and never written to logs.</li>
       <li>The app's WebView cannot read device files, and page scripts cannot reach the native bridge from any origin other than the app itself.</li>
       <li>Diagnostic logs, incidents, queued summaries and queued reports live only in app-private storage, with bounded sizes, and are redacted before being written or uploaded.</li>
       <li>Raw IP addresses are not stored by the diagnostics service; only a server-derived country code is kept.</li>
       <li>Every release is signed with the same certificate; Android refuses to install an update signed by anyone else.</li>
     </ul>
-    <p>No system is perfect. If you find a security problem, please report it privately through the repository's issue tracker.</p>
+    <p>No system is perfect. If you find a security problem, please report it through Settings → Report to Dev &amp; Support in the app.</p>
 
-    <h2>8. Your controls</h2>
+    <h2>6. Your controls</h2>
     <ul>
       <li><strong>Delete messages</strong> in the app — they are removed on AniList for both sides.</li>
-      <li><strong>Delete pictures</strong> in Google Drive, or disconnect Drive in the app.</li>
       <li><strong>Revoke AniList access</strong> at anilist.co/settings/apps.</li>
-      <li><strong>Revoke Google access</strong> at myaccount.google.com/permissions.</li>
       <li><strong>Turn diagnostics off</strong> in Settings → Diagnostics. This stops all uploads and clears the local usage queue, pending reports, unsent support messages and native counters.</li>
       <li><strong>Review, copy, export or clear</strong> the local redacted diagnostic log and incident history in Settings → Diagnostics, or send a structured report or support message from Settings → Report to Dev &amp; Support anytime.</li>
       <li><strong>Remove everything local</strong> by clearing the app's storage or uninstalling it.</li>
     </ul>
 
-    <h2>9. Children</h2>
+    <h2>7. Children</h2>
     <p>
       AniLove is not directed at children under 13 and requires an AniList account, which itself has a
       minimum age. The diagnostics service uses a random install ID and the profile display name you
@@ -286,32 +248,31 @@
       identify or contact any user.
     </p>
 
-    <h2>10. Changes to this policy</h2>
+    <h2>8. Changes to this policy</h2>
     <p>
       If a future version changes what leaves your device, this page will be updated before that version
       is released, and the date at the top will change. The app never adds a new third-party service
-      silently. This version adds the optional diagnostics service described in section 6, the
+      silently. This version adds the optional diagnostics service described in section 4, the
       on-device diagnostics log, the structured Report to Dev fields (report type, issue type,
       and optional affected anime/episode for Anime reports), and the user-to-developer support
       thread delivered through the diagnostics sync.
     </p>
 
-    <h2>11. Contact</h2>
+    <h2>9. Contact</h2>
     <p>
-      Questions or requests:
-      <a href="https://github.com/AniLove-franchise/AniLove-Android/issues">open an issue in the AniLove repository</a>.
+      Questions or requests: send a Support message from Settings → Report to Dev &amp; Support in the app.
     </p>
 
     <p style="margin-top:34px">
       AniLove is an unofficial client. It is not affiliated with, endorsed by, or sponsored by AniList,
-      Google, Tenor or MyAnimeList.
+      Tenor or MyAnimeList.
     </p>
   </div>
 </main>
 
 <footer>
   <div class="wrap">
-    <p><a href="index.html">Home</a> · <a href="https://github.com/AniLove-franchise/AniLove-Android/releases">Releases</a></p>
+    <p><a href="index.html">Home</a></p>
   </div>
 </footer>
 
