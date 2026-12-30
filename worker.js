@@ -60,6 +60,282 @@ const ADULT_TEXT_RE =
   /\b18\s*\+|\br[-\s]?18\b|\bnsfw\b|\badult\s+(?:only|content|anime|series|ova|video|movie)\b/i;
 const ACCENT_PALETTE = ['#f472b6', '#38bdf8', '#a78bfa', '#fbbf24', '#34d399'];
 
+// App backend endpoints (proxied through this Worker so confidential keys never ship in the APK).
+// POST /anilist/token   exchanges an AniList authorization code using ANILIST_CLIENT_SECRET.
+// GET  /jimaku/*        proxies Jimaku subtitle listings using JIMAKU_KEY, edge-cached.
+const ANILIST_TOKEN_URL = 'https://anilist.co/api/v2/oauth/token';
+const ANILIST_CLIENT_ID_DEFAULT = '57318';
+const JIMAKU_API_BASE = 'https://jimaku.cc/api';
+const JIMAKU_USER_AGENT = 'AniLove/1.0 (+https://github.com/AniLove-franchise/AniLove-Android)';
+const JIMAKU_CACHE_TTL_SECONDS = 30 * 60;
+const API_CORS_HEADERS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, accept',
+  'access-control-max-age': '86400',
+};
+
+function apiJsonResponse(body, status, extraHeaders) {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...API_CORS_HEADERS,
+  });
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+  }
+  return new Response(body === null ? null : JSON.stringify(body), { status, headers });
+}
+
+function apiPreflightResponse() {
+  return new Response(null, { status: 204, headers: API_CORS_HEADERS });
+}
+
+function isAllowedAniListRedirect(value) {
+  if (value === 'anilove://auth') return true;
+  if (value === 'https://anilove.us.ci/' || value === 'https://anilove.us.ci') return true;
+  return /^http:\/\/localhost(?::\d{1,5})?\/?$/.test(value);
+}
+
+async function handleAnilistTokenRequest(request, env) {
+  if (request.method === 'OPTIONS') return apiPreflightResponse();
+  if (request.method !== 'POST') {
+    return apiJsonResponse(
+      { error: 'method_not_allowed', message: 'Method not allowed.' },
+      405,
+      { allow: 'POST, OPTIONS' }
+    );
+  }
+
+  const secret = env && env.ANILIST_CLIENT_SECRET ? String(env.ANILIST_CLIENT_SECRET).trim() : '';
+  if (!secret) {
+    return apiJsonResponse(
+      { error: 'server_not_configured', message: 'Sign-in service is not configured.' },
+      503
+    );
+  }
+
+  let payload;
+  try {
+    const contentType = (request.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('application/json')) {
+      const raw = await request.text();
+      if (raw.length > 8192) {
+        return apiJsonResponse({ error: 'payload_too_large', message: 'Request too large.' }, 413);
+      }
+      const parsed = JSON.parse(raw);
+      payload = parsed && typeof parsed === 'object' ? parsed : {};
+    } else {
+      const raw = await request.text();
+      if (raw.length > 8192) {
+        return apiJsonResponse({ error: 'payload_too_large', message: 'Request too large.' }, 413);
+      }
+      const params = new URLSearchParams(raw);
+      payload = {
+        grant_type: params.get('grant_type'),
+        code: params.get('code'),
+        redirect_uri: params.get('redirect_uri'),
+        client_id: params.get('client_id'),
+      };
+    }
+  } catch {
+    return apiJsonResponse({ error: 'bad_request', message: 'Invalid request body.' }, 400);
+  }
+
+  const grantType = String(payload.grant_type || 'authorization_code').trim();
+  const code = String(payload.code || '').trim();
+  const redirectUri = String(payload.redirect_uri || '').trim();
+  if (grantType !== 'authorization_code') {
+    return apiJsonResponse(
+      { error: 'unsupported_grant_type', message: 'Only authorization_code is supported.' },
+      400
+    );
+  }
+  if (!code || code.length > 4096) {
+    return apiJsonResponse(
+      { error: 'invalid_request', message: 'AniList did not return a sign-in code.' },
+      400
+    );
+  }
+  if (!isAllowedAniListRedirect(redirectUri)) {
+    return apiJsonResponse(
+      { error: 'invalid_request', message: 'Invalid redirect URI.' },
+      400
+    );
+  }
+
+  const rawClientId = String(payload.client_id || '').trim();
+  const clientId =
+    env && env.ANILIST_CLIENT_ID
+      ? String(env.ANILIST_CLIENT_ID).trim()
+      : /^\d{1,12}$/.test(rawClientId)
+        ? rawClientId
+        : ANILIST_CLIENT_ID_DEFAULT;
+
+  const upstreamBody = new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: clientId,
+    client_secret: secret,
+    redirect_uri: redirectUri,
+    code,
+  }).toString();
+
+  let upstream;
+  try {
+    upstream = await fetch(ANILIST_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+      },
+      body: upstreamBody,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    return apiJsonResponse(
+      { error: 'upstream_unreachable', message: 'Could not reach AniList. Please try again.' },
+      502
+    );
+  }
+
+  const text = await upstream.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // Non-JSON upstream response.
+  }
+
+  if (!upstream.ok) {
+    const message =
+      data && typeof data === 'object'
+        ? String(data.message || data.error || 'AniList rejected the sign-in code.').slice(0, 300)
+        : 'AniList rejected the sign-in code.';
+    const error = data && typeof data === 'object' && data.error ? String(data.error) : 'invalid_grant';
+    return apiJsonResponse(
+      { error, message },
+      upstream.status === 400 || upstream.status === 401 ? 400 : 502
+    );
+  }
+
+  if (!data || typeof data !== 'object' || typeof data.access_token !== 'string' || !data.access_token) {
+    return apiJsonResponse(
+      { error: 'invalid_response', message: 'AniList did not return an access token.' },
+      502
+    );
+  }
+
+  return apiJsonResponse(
+    {
+      access_token: data.access_token,
+      token_type: data.token_type || 'Bearer',
+      expires_in: data.expires_in || null,
+    },
+    200
+  );
+}
+
+async function handleJimakuProxyRequest(request, env, ctx) {
+  if (request.method === 'OPTIONS') return apiPreflightResponse();
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return apiJsonResponse(
+      { error: 'method_not_allowed', message: 'Method not allowed.' },
+      405,
+      { allow: 'GET, HEAD, OPTIONS' }
+    );
+  }
+
+  const key = env && env.JIMAKU_KEY ? String(env.JIMAKU_KEY).trim() : '';
+  if (!key) {
+    return apiJsonResponse(
+      { error: 'server_not_configured', message: 'Subtitle service is not configured.' },
+      503
+    );
+  }
+
+  const url = new URL(request.url);
+  const subPath = url.pathname.replace(/^\/jimaku\/?/, '');
+  let upstreamPath = '';
+
+  if (subPath === 'entries/search') {
+    const anilistId = url.searchParams.get('anilist_id') || '';
+    if (!/^\d{1,9}$/.test(anilistId)) {
+      return apiJsonResponse({ error: 'bad_request', message: 'Invalid anilist_id.' }, 400);
+    }
+    upstreamPath = `/entries/search?anilist_id=${anilistId}`;
+  } else {
+    const match = subPath.match(/^entries\/(\d{1,12})\/files$/);
+    if (!match) {
+      return apiJsonResponse({ error: 'not_found', message: 'Not found.' }, 404);
+    }
+    const episode = url.searchParams.get('episode') || '';
+    if (episode && !/^\d{1,5}$/.test(episode)) {
+      return apiJsonResponse({ error: 'bad_request', message: 'Invalid episode.' }, 400);
+    }
+    upstreamPath = `/entries/${match[1]}/files${episode ? `?episode=${episode}` : ''}`;
+  }
+
+  const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const cacheKey = new Request(`https://anilove.us.ci/jimaku${upstreamPath}`, { method: 'GET' });
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set('x-anilove-cache', 'HIT');
+        return new Response(request.method === 'HEAD' ? null : cached.body, {
+          status: cached.status,
+          headers,
+        });
+      }
+    } catch {
+      // Cache API unavailable in this runtime; continue without it.
+    }
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(`${JIMAKU_API_BASE}${upstreamPath}`, {
+      method: 'GET',
+      headers: {
+        authorization: key,
+        'user-agent': JIMAKU_USER_AGENT,
+        accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    return apiJsonResponse(
+      { error: 'upstream_unreachable', message: 'Could not reach the subtitle service.' },
+      502
+    );
+  }
+
+  const headers = new Headers({
+    'content-type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+    'cache-control': upstream.ok
+      ? `public, max-age=${JIMAKU_CACHE_TTL_SECONDS}`
+      : 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...API_CORS_HEADERS,
+  });
+
+  const response = new Response(request.method === 'HEAD' ? null : upstream.body, {
+    status: upstream.status,
+    headers,
+  });
+  response.headers.set('x-anilove-cache', 'MISS');
+
+  if (cache && upstream.ok && request.method === 'GET') {
+    const toCache = response.clone();
+    const put = cache.put(cacheKey, toCache).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put);
+  }
+
+  return response;
+}
+
 function escapeHtml(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;')
@@ -1023,6 +1299,15 @@ async function handleAnimeRequest(request, rawId, ctx, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    if (url.pathname === '/anilist/token') {
+      return handleAnilistTokenRequest(request, env);
+    }
+
+    if (url.pathname === '/jimaku' || url.pathname.startsWith('/jimaku/')) {
+      return handleJimakuProxyRequest(request, env, ctx);
+    }
+
     const match = url.pathname.match(/^\/anime\/([^/]+)\/?$/);
 
     if (match) {
